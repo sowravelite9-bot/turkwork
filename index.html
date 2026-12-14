@@ -1,0 +1,3541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turk-Work Pro - Advanced Daily Tracker</title>
+    <link rel="icon" type="image/png" href="0102.png">
+    <script>
+        // Prevent "t.getBoundingClientRect is not a function" when preview sandbox listeners inspect non-Element targets
+        (function () {
+            function fallbackRect() {
+                var w = window.innerWidth || 0;
+                var h = window.innerHeight || 0;
+                return { top: 0, left: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON: function () { return this; } };
+            }
+            var targets = [
+                typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
+                typeof Node !== 'undefined' ? Node.prototype : null,
+                typeof Window !== 'undefined' ? Window.prototype : null,
+                typeof Selection !== 'undefined' ? Selection.prototype : null
+            ];
+            for (var i = 0; i < targets.length; i++) {
+                var proto = targets[i];
+                if (proto && !proto.getBoundingClientRect) {
+                    try {
+                        Object.defineProperty(proto, 'getBoundingClientRect', {
+                            value: fallbackRect,
+                            configurable: true,
+                            writable: true,
+                            enumerable: false
+                        });
+                    } catch (e) {
+                        proto.getBoundingClientRect = fallbackRect;
+                    }
+                }
+            }
+        })();
+    </script>
+    <!-- Chart.js for Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Canvas Confetti for Celebrations & Target Completion -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --secondary: #06b6d4;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #f43f5e;
+            --bg-body: #f1f5f9;
+            --bg-card: rgba(255, 255, 255, 0.88);
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border: rgba(226, 232, 240, 0.85);
+            --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14);
+            --radius: 18px;
+            --nav-bg: linear-gradient(-45deg, #1e1b4b, #312e81, #0f172a, #1e3a8a);
+            --lb-width: 202px;
+            --nav-height: 68px;
+        }
+
+        [data-theme="dark"] {
+            --bg-body: #090d16;
+            --bg-card: rgba(21, 28, 44, 0.86);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: rgba(38, 51, 77, 0.85);
+            --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+            --nav-bg: linear-gradient(-45deg, #05070f, #0f172a, #1e1b4b, #172554);
+        }
+
+        * { box-sizing: border-box; transition: background-color 0.3s, color 0.3s; }
+
+        html {
+            background-color: var(--bg-body);
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: transparent;
+            margin: 0;
+            padding: 0;
+            color: var(--text-main);
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Full-Site Background Cover Layer synced with #1 Champion Profile Photo */
+        .champion-bg-cover {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .champion-bg-image {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center 15%;
+            background-repeat: no-repeat;
+            transform: scale(1.02);
+            transition: background-image 0.6s ease, opacity 0.5s ease;
+        }
+
+        .champion-bg-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(241, 245, 249, 0.45) 0%, rgba(241, 245, 249, 0.62) 100%);
+            backdrop-filter: blur(1.5px);
+            transition: background 0.3s ease;
+        }
+
+        [data-theme="dark"] .champion-bg-overlay {
+            background: linear-gradient(180deg, rgba(9, 13, 22, 0.52) 0%, rgba(9, 13, 22, 0.72) 100%);
+        }
+
+        .stat-card,
+        .loader-card,
+        .card {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        /* Main Workspace below Navbar (reserves right space for Leaderboard without shrinking top Navbar) */
+        .main-workspace {
+            margin-right: var(--lb-width);
+            padding-bottom: 30px;
+        }
+
+        /* Sticky Header Stack (Top Navbar + Full-Width Top-3 Billboard Bar) */
+        .top-header-stack {
+            position: sticky;
+            top: 0;
+            z-index: 1300;
+            width: 100%;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+        }
+
+        /* Navbar */
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        nav {
+            background: var(--nav-bg);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            padding: 12px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+            position: relative;
+            width: 100%;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        /* Animated Top-3 Podium Billboard Bar directly beneath Navbar */
+        @keyframes billboardTicker {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+        @keyframes livePulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+
+        .podium-billboard-bar {
+            width: 100%;
+            min-height: 48px;
+            background: linear-gradient(90deg, #070b14 0%, #1e1b4b 22%, #172554 50%, #1e1b4b 78%, #070b14 100%);
+            border-top: 1px solid rgba(253, 224, 71, 0.35);
+            border-bottom: 2px solid #fbbf24;
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+            color: #ffffff;
+        }
+
+        .billboard-live-badge {
+            flex-shrink: 0;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #0f172a;
+            font-size: 11px;
+            font-weight: 900;
+            padding: 0 14px;
+            height: 48px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            z-index: 3;
+            box-shadow: 4px 0 14px rgba(0, 0, 0, 0.45);
+        }
+
+        .billboard-live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #dc2626;
+            box-shadow: 0 0 8px #ef4444;
+            animation: livePulseDot 1.4s infinite ease-in-out;
+        }
+
+        .billboard-viewport {
+            flex: 1;
+            overflow: hidden;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            position: relative;
+            mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
+            -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
+        }
+
+        .billboard-track {
+            display: flex;
+            align-items: center;
+            width: max-content;
+            animation: billboardTicker 36s linear infinite;
+        }
+
+        .podium-billboard-bar:hover .billboard-track {
+            animation-play-state: paused;
+        }
+
+        .billboard-greeting-lead {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 800;
+            color: #fde047;
+            margin: 0 18px;
+            white-space: nowrap;
+            text-shadow: 0 1px 6px rgba(250, 204, 21, 0.4);
+        }
+
+        .billboard-profile-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 4px 14px 4px 5px;
+            margin-right: 18px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            cursor: pointer;
+            white-space: nowrap;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+        .billboard-profile-chip:hover {
+            transform: scale(1.03);
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .billboard-profile-chip.chip-rank-1 {
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.35), rgba(253, 224, 71, 0.22));
+            border-color: #fde047;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+        }
+        .billboard-profile-chip.chip-rank-2 {
+            background: linear-gradient(90deg, rgba(148, 163, 184, 0.32), rgba(226, 232, 240, 0.2));
+            border-color: #e2e8f0;
+        }
+        .billboard-profile-chip.chip-rank-3 {
+            background: linear-gradient(90deg, rgba(234, 88, 12, 0.32), rgba(253, 186, 116, 0.2));
+            border-color: #fdba74;
+        }
+
+        .billboard-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            object-fit: cover;
+            object-position: center 18%;
+            border: 2px solid #ffffff;
+            background: #0f172a;
+            flex-shrink: 0;
+        }
+        .chip-rank-1 .billboard-avatar { border-color: #fde047; }
+        .chip-rank-2 .billboard-avatar { border-color: #e2e8f0; }
+        .chip-rank-3 .billboard-avatar { border-color: #fdba74; }
+
+        .billboard-rank-tag {
+            font-size: 11px;
+            font-weight: 900;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #fbbf24;
+            color: #0f172a;
+        }
+        .chip-rank-2 .billboard-rank-tag { background: #e2e8f0; color: #0f172a; }
+        .chip-rank-3 .billboard-rank-tag { background: #fb923c; color: #ffffff; }
+
+        .billboard-name {
+            font-size: 13px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+        .billboard-pct {
+            font-size: 11.5px;
+            font-weight: 900;
+            color: #38bdf8;
+        }
+        .billboard-wish-text {
+            font-size: 12px;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+
+        /* Entry Welcome & Congratulation Popup Modal */
+        .welcome-entry-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2500;
+            background: rgba(5, 8, 18, 0.8);
+            backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        @keyframes welcomePopScale {
+            0% { opacity: 0; transform: scale(0.9) translateY(16px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .welcome-podium-box {
+            background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 55%, #172554 100%);
+            border: 2px solid #fde047;
+            box-shadow: 0 0 40px rgba(251, 191, 36, 0.35), 0 20px 50px rgba(0, 0, 0, 0.7);
+            border-radius: 24px;
+            width: 100%;
+            max-width: 680px;
+            padding: 28px 24px 24px 24px;
+            color: #ffffff;
+            position: relative;
+            text-align: center;
+            animation: welcomePopScale 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+
+        .welcome-close-x {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1.5px solid rgba(253, 224, 71, 0.65);
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            z-index: 10;
+        }
+        .welcome-close-x:hover {
+            background: #f43f5e;
+            border-color: #ffffff;
+            transform: rotate(90deg) scale(1.08);
+        }
+
+        .welcome-podium-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            align-items: end;
+            margin: 18px 0;
+        }
+        @media (max-width: 560px) {
+            .welcome-podium-grid {
+                grid-template-columns: 1fr;
+                align-items: stretch;
+            }
+        }
+
+        .welcome-podium-card {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
+            border-radius: 16px;
+            padding: 12px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .welcome-podium-card.wp-rank-1 {
+            background: linear-gradient(180deg, rgba(245, 158, 11, 0.32) 0%, rgba(120, 53, 15, 0.45) 100%);
+            border: 2px solid #fde047;
+            box-shadow: 0 0 24px rgba(251, 191, 36, 0.4);
+            padding-top: 16px;
+            padding-bottom: 16px;
+        }
+        .welcome-podium-card.wp-rank-2 {
+            border-color: #e2e8f0;
+            background: linear-gradient(180deg, rgba(148, 163, 184, 0.25) 0%, rgba(30, 41, 59, 0.45) 100%);
+        }
+        .welcome-podium-card.wp-rank-3 {
+            border-color: #fdba74;
+            background: linear-gradient(180deg, rgba(234, 88, 12, 0.25) 0%, rgba(67, 20, 7, 0.45) 100%);
+        }
+
+        .wp-photo-wrap {
+            width: 84px;
+            height: 96px;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 8px;
+            border: 2px solid #ffffff;
+            background: #0f172a;
+        }
+        .wp-rank-1 .wp-photo-wrap {
+            width: 98px;
+            height: 112px;
+            border-color: #fde047;
+        }
+        .wp-photo-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 18%;
+            display: block;
+        }
+
+        /* Navbar Inner Elements */
+        .nav-left { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+        .nav-title {
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            cursor: pointer;
+        }
+        .nav-title:hover { opacity: 0.9; }
+
+        .live-widgets {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            padding: 6px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .widget-clock { color: #38bdf8; font-family: monospace; font-size: 17px; font-weight: 800; }
+        .widget-date { color: #cbd5e1; font-size: 11px; font-weight: 600; }
+
+        .nav-menu { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .nav-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 6px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .nav-item span { font-weight: 800; color: #fbbf24; }
+
+        .btn-icon {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            padding: 7px 12px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 12px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+        .btn-icon:hover { background: rgba(255, 255, 255, 0.28); transform: translateY(-1px); }
+
+        .btn-home-nav {
+            background: linear-gradient(135deg, #10b981, #059669);
+            border-color: rgba(255, 255, 255, 0.35);
+            box-shadow: 0 2px 10px rgba(16, 185, 129, 0.35);
+        }
+        .mobile-lb-toggle { display: none; background: #0077ff; border-color: #38bdf8; }
+
+        /* Main Container & Dashboard Cards */
+        .container {
+            max-width: 1520px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px 18px;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .stat-card.clickable { cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+        .stat-card.clickable:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 28px -5px rgba(99, 102, 241, 0.28);
+            border-color: var(--primary);
+        }
+        .stat-val { font-size: 22px; font-weight: 800; color: var(--primary); }
+        .stat-lbl { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+
+        .tracker-loaders {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .loader-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 16px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+        }
+        .loader-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            font-weight: 700;
+            font-size: 13px;
+        }
+        .progress-bar-bg { background: var(--border); height: 10px; border-radius: 10px; overflow: hidden; }
+        .progress-bar-fill {
+            height: 100%; width: 0%; border-radius: 10px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            transition: width 0.4s ease;
+        }
+        .time-bar-fill {
+            height: 100%; width: 100%; border-radius: 10px;
+            background: linear-gradient(90deg, #f59e0b, var(--danger));
+            transition: width 1s linear;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 310px 1fr;
+            gap: 24px;
+        }
+        @media (max-width: 1060px) { .grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 20px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+        }
+        .card-header-flex {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .quick-btn {
+            width: 100%;
+            color: white;
+            border: none;
+            padding: 16px 12px;
+            border-radius: 14px;
+            font-size: 18px;
+            font-weight: 800;
+            cursor: pointer;
+            margin-bottom: 12px;
+            background: linear-gradient(135deg, var(--primary), #4338ca);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .quick-btn:nth-child(even) {
+            background: linear-gradient(135deg, var(--secondary), #0284c7);
+            box-shadow: 0 4px 12px rgba(6, 182, 212, 0.25);
+        }
+        .quick-btn:hover { transform: translateY(-2px); }
+        .quick-btn:active { transform: scale(0.98); }
+        .quick-btn span.sub { font-size: 11px; font-weight: 500; opacity: 0.88; }
+        .shortcut-badge { font-size: 10px; background: rgba(0, 0, 0, 0.25); padding: 2px 6px; border-radius: 4px; }
+
+        .btn-action {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-action:hover { opacity: 0.92; transform: translateY(-1px); }
+
+        .table-wrapper { border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+        .scroll-container { max-height: 400px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+        th {
+            background: var(--bg-body);
+            color: var(--text-muted);
+            font-weight: 700;
+            font-size: 11px;
+            padding: 12px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            text-transform: uppercase;
+        }
+        td { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+
+        .badge { padding: 4px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+        .badge-success { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+        .badge-danger { background: rgba(244, 63, 94, 0.15); color: #f43f5e; }
+        .remove-btn { background: none; border: none; color: var(--text-muted); font-size: 16px; cursor: pointer; }
+        .remove-btn:hover { color: var(--danger); }
+
+        /* Modals & Home Bar */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1500;
+            left: 0; top: 0;
+            width: calc(100% - var(--lb-width));
+            height: 100%;
+            background: rgba(0, 0, 0, 0.62);
+            backdrop-filter: blur(6px);
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+        .modal-content {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 24px;
+            border-radius: var(--radius);
+            width: 100%;
+            max-width: 750px;
+            box-shadow: var(--shadow);
+            max-height: 86vh;
+            overflow-y: auto;
+            position: relative;
+        }
+        .close-modal {
+            position: absolute; right: 18px; top: 14px;
+            font-size: 24px; font-weight: bold; color: var(--text-muted); cursor: pointer;
+        }
+        .close-modal:hover { color: var(--danger); }
+        .modal-home-bar {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .btn-modal-home {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #ffffff;
+            border: none;
+            padding: 6px 13px;
+            border-radius: 9px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn-modal-home:hover { opacity: 0.92; }
+
+        .earnings-dashboard-card {
+            background: linear-gradient(135deg, rgba(99,102,241,0.1), rgba(6,182,212,0.1));
+            border: 1px solid var(--primary);
+            border-radius: 14px;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .earnings-dashboard-card h2 { margin: 0 0 5px 0; font-size: 32px; color: var(--primary); }
+        .earnings-dashboard-card p { margin: 0; color: var(--text-muted); font-size: 13px; }
+        .filter-controls {
+            display: flex; gap: 10px; align-items: center; justify-content: space-between;
+            background: var(--bg-body); padding: 12px; border-radius: 12px; margin-bottom: 15px; flex-wrap: wrap;
+        }
+        .earnings-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .earnings-table th, .earnings-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+
+        .form-row { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .form-control {
+            flex: 1; min-width: 100px; padding: 10px 14px;
+            border: 1px solid var(--border); border-radius: 10px;
+            background: var(--bg-body); color: var(--text-main); font-size: 13px;
+        }
+        .acc-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 14px; background: var(--bg-body); border: 1px solid var(--border);
+            border-radius: 10px; margin-bottom: 8px; font-size: 13px;
+        }
+
+        #toastContainer {
+            position: fixed; bottom: 20px; right: calc(var(--lb-width) + 20px); z-index: 2600;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .toast {
+            background: #0f172a; color: #ffffff;
+            padding: 12px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3); display: flex; align-items: center; gap: 15px;
+            border: 1px solid rgba(255,255,255,0.15);
+            animation: slideIn 0.3s ease;
+        }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        .toast-undo { color: #38bdf8; text-decoration: underline; cursor: pointer; font-weight: 800; }
+
+        /* Calendar & Paragraphs */
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 15px; }
+        .calendar-day-header { text-align: center; font-weight: 700; color: var(--text-muted); font-size: 11px; }
+        .calendar-cell {
+            background: var(--bg-body); border: 1px solid var(--border);
+            border-radius: 8px; padding: 6px; min-height: 75px;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .cell-date { font-weight: 700; font-size: 11px; color: var(--text-muted); }
+        .cell-badge { background: var(--primary); color: white; padding: 2px 4px; border-radius: 4px; font-size: 9px; margin-top: 2px; display: inline-block; }
+
+        .para-card {
+            background: var(--bg-body); border: 1px solid var(--border);
+            border-radius: 12px; padding: 16px; margin-bottom: 16px; position: relative;
+        }
+        .para-card.highlighted { border-color: var(--primary); box-shadow: 0 0 12px rgba(99, 102, 241, 0.35); }
+        .para-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .para-badge { background: var(--primary); color: white; font-weight: 800; font-size: 13px; padding: 4px 12px; border-radius: 6px; }
+        .para-content {
+            font-size: 14px; line-height: 1.6; white-space: pre-wrap; color: var(--text-main);
+            word-break: break-word; max-height: 250px; overflow-y: hidden;
+            background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 8px; padding: 12px; cursor: pointer;
+        }
+        .para-content.reading-mode { overflow-y: auto; border-color: var(--primary); }
+        .copy-btn {
+            background: var(--secondary); color: white; border: none; padding: 5px 12px;
+            border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .modal-header-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; gap: 10px; flex-wrap: wrap;
+        }
+        .modal-header-actions { display: flex; align-items: center; gap: 10px; }
+        .close-modal-icon {
+            background: var(--bg-body); border: 1px solid var(--border); color: var(--text-muted);
+            width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+            font-size: 18px; font-weight: bold; cursor: pointer;
+        }
+        .close-modal-icon:hover { background: var(--danger); color: white; }
+
+        /* Settings Two-Level Menu */
+        .settings-menu-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 15px; }
+        @media (max-width: 600px) { .settings-menu-grid { grid-template-columns: 1fr; } }
+        .settings-menu-card {
+            background: var(--bg-body); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+            cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: all 0.2s ease;
+        }
+        .settings-menu-card:hover { transform: translateY(-2px); border-color: var(--primary); }
+        .settings-menu-card.danger-card:hover { border-color: var(--danger); }
+        .settings-menu-card .menu-left { display: flex; align-items: center; gap: 14px; }
+        .settings-menu-card .menu-icon {
+            font-size: 24px; background: var(--bg-card); border: 1px solid var(--border);
+            width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .settings-menu-card .menu-title { font-weight: 800; font-size: 15px; color: var(--text-main); margin-bottom: 2px; }
+        .settings-menu-card .menu-desc { font-size: 12px; color: var(--text-muted); }
+        .settings-menu-card .menu-arrow { font-size: 18px; color: var(--text-muted); font-weight: bold; }
+        .settings-view-header { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+        .btn-back-settings {
+            background: var(--bg-body); border: 1px solid var(--border); color: var(--text-main);
+            padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .btn-back-settings:hover { background: var(--primary); color: white; }
+
+        /* Fixed Right-Side Global Leaderboard Sidebar */
+        @keyframes crownFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+        @keyframes goldRoyalGlow {
+            0%, 100% { box-shadow: 0 0 14px rgba(251, 191, 36, 0.55), inset 0 0 10px rgba(253, 224, 71, 0.25); }
+            50% { box-shadow: 0 0 24px rgba(251, 191, 36, 0.9), inset 0 0 16px rgba(253, 224, 71, 0.45); }
+        }
+        @keyframes silverRoyalGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(226, 232, 240, 0.45), inset 0 0 8px rgba(56, 189, 248, 0.2); }
+            50% { box-shadow: 0 0 20px rgba(226, 232, 240, 0.8), inset 0 0 14px rgba(56, 189, 248, 0.4); }
+        }
+
+        .global-leaderboard-sidebar {
+            position: fixed;
+            right: 0;
+            top: var(--nav-height);
+            width: var(--lb-width);
+            height: calc(100vh - var(--nav-height));
+            background: linear-gradient(180deg, #0077ff 0%, #0066e6 55%, #0052cc 100%);
+            border-left: 2px solid rgba(255, 255, 255, 0.35);
+            box-shadow: -6px 0 24px rgba(0, 0, 0, 0.35);
+            z-index: 1200;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .lb-header {
+            padding: 10px 10px 8px 10px;
+            text-align: center;
+            background: rgba(0, 42, 110, 0.35);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+            flex-shrink: 0;
+        }
+        .lb-apply-link {
+            background: none;
+            border: none;
+            color: #e0f2fe;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: underline;
+            margin-bottom: 5px;
+            display: inline-block;
+        }
+        .lb-apply-link:hover { color: #fde047; }
+        .lb-title-pill {
+            background: #e0f2fe;
+            color: #0052cc;
+            font-size: 11.5px;
+            font-weight: 900;
+            padding: 5px 10px;
+            border-radius: 999px;
+            letter-spacing: 0.6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .lb-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 9px 22px 9px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+        .lb-list::-webkit-scrollbar { width: 5px; }
+        .lb-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.45); border-radius: 999px; }
+
+        /* Uniform Size Card for ALL Profiles */
+        .lb-card {
+            height: 314px;
+            min-height: 314px;
+            max-height: 314px;
+            flex-shrink: 0;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(0, 56, 148, 0.42) 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            border-radius: 16px;
+            padding: 7px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+        }
+
+        /* Special #1 Grand Champion Royal VIP Styling */
+        .lb-card.rank-1 {
+            background: linear-gradient(180deg, #1e1b4b 0%, #78350f 55%, #b45309 100%);
+            border: 2.5px solid #fde047;
+            animation: goldRoyalGlow 2.4s infinite ease-in-out;
+        }
+
+        /* Special #2 Platinum Silver Royal Styling */
+        .lb-card.rank-2 {
+            background: linear-gradient(180deg, #0f172a 0%, #334155 55%, #475569 100%);
+            border: 2px solid #e2e8f0;
+            animation: silverRoyalGlow 2.6s infinite ease-in-out;
+        }
+
+        /* Special #3 Bronze Star Styling */
+        .lb-card.rank-3 {
+            background: linear-gradient(180deg, #1e293b 0%, #7c2d12 60%, #9a3412 100%);
+            border: 2px solid #fdba74;
+        }
+
+        .lb-photo-box {
+            width: 100%;
+            height: 196px;
+            flex-shrink: 0;
+            border-radius: 11px;
+            overflow: hidden;
+            position: relative;
+            background: #0f172a;
+            border: 1.5px solid rgba(255, 255, 255, 0.3);
+        }
+        .lb-card.rank-1 .lb-photo-box { border-color: #fde047; }
+        .lb-card.rank-2 .lb-photo-box { border-color: #e2e8f0; }
+        .lb-card.rank-3 .lb-photo-box { border-color: #fdba74; }
+
+        /* Full cover photo with zero side gaps */
+        .lb-photo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 18%;
+            display: block;
+        }
+
+        .lb-rank-badge {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            min-width: 28px;
+            height: 28px;
+            padding: 0 7px;
+            border-radius: 999px;
+            background: #0077ff;
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+            z-index: 3;
+        }
+        .lb-card.rank-1 .lb-rank-badge {
+            background: linear-gradient(135deg, #fde047, #f59e0b);
+            color: #0f172a;
+            border-color: #ffffff;
+        }
+        .lb-card.rank-2 .lb-rank-badge {
+            background: linear-gradient(135deg, #f8fafc, #cbd5e1);
+            color: #0f172a;
+            border-color: #38bdf8;
+        }
+        .lb-card.rank-3 .lb-rank-badge {
+            background: linear-gradient(135deg, #fdba74, #ea580c);
+            color: #ffffff;
+        }
+
+        .lb-corner-tag {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            font-size: 9.5px;
+            font-weight: 900;
+            padding: 2px 7px;
+            border-radius: 999px;
+            z-index: 3;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+        }
+        .lb-card.rank-1 .lb-corner-tag { background: #fde047; color: #0f172a; }
+        .lb-card.rank-2 .lb-corner-tag { background: #e2e8f0; color: #0f172a; }
+        .lb-card.rank-3 .lb-corner-tag { background: #fb923c; color: #ffffff; }
+
+        .lb-ribbon-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            font-size: 9.5px;
+            font-weight: 900;
+            text-align: center;
+            padding: 3px 4px;
+            letter-spacing: 0.4px;
+            z-index: 3;
+        }
+        .lb-card.rank-1 .lb-ribbon-bar {
+            background: linear-gradient(90deg, #b45309, #fde047, #b45309);
+            color: #0f172a;
+        }
+        .lb-card.rank-2 .lb-ribbon-bar {
+            background: linear-gradient(90deg, #334155, #e2e8f0, #334155);
+            color: #0f172a;
+        }
+        .lb-card.rank-3 .lb-ribbon-bar {
+            background: linear-gradient(90deg, #7c2d12, #fdba74, #7c2d12);
+            color: #0f172a;
+        }
+
+        @keyframes lbRankPulse {
+            0% { transform: scale(1.03); box-shadow: 0 0 0 3px #38bdf8, 0 10px 24px rgba(0, 0, 0, 0.45); }
+            100% { transform: scale(1); }
+        }
+
+        .lb-card.recently-updated {
+            animation: lbRankPulse 1.4s ease-out;
+        }
+
+        .lb-delta-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            font-size: 10px;
+            font-weight: 900;
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .lb-delta-badge.up {
+            background: #10b981;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, 0.45);
+        }
+        .lb-delta-badge.down {
+            background: #f43f5e;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(244, 63, 94, 0.45);
+        }
+
+        .lb-card-body {
+            height: 94px;
+            flex-shrink: 0;
+            padding: 4px 3px 2px 3px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            overflow: hidden;
+        }
+
+        .lb-trophy {
+            font-size: 18px;
+            line-height: 1;
+            margin-bottom: 2px;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35));
+            animation: crownFloat 2.4s infinite ease-in-out;
+        }
+
+        .lb-user-name {
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 1.2;
+            letter-spacing: 0.2px;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            margin-bottom: 5px;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        }
+
+        .lb-percent-pill {
+            display: inline-block;
+            background: #05070f;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 900;
+            padding: 3px 13px;
+            border-radius: 999px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        }
+
+        .lb-percent-pill.light-pill {
+            background: #e2e8f0;
+            color: #0066e6;
+        }
+
+        .lb-view-stats-btn {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            margin-top: 3px;
+            cursor: pointer;
+            text-transform: uppercase;
+            padding: 2px 6px;
+        }
+        .lb-view-stats-btn:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
+        @media print {
+            body * { visibility: hidden; }
+            #printableArea, #printableArea * { visibility: visible; }
+            #printableArea {
+                position: absolute; left: 0; top: 0; width: 100%;
+                background: white !important; color: black !important; padding: 20px;
+            }
+            .close-modal, .filter-controls, .close-modal-icon, .modal-home-bar { display: none !important; }
+            .earnings-dashboard-card { border: 1px solid #000; background: #f9f9f9 !important; }
+            .earnings-table th, .earnings-table td { border-bottom: 1px solid #000 !important; color: black !important; }
+        }
+
+        @media (max-width: 768px) {
+            :root { --lb-width: 0px; }
+            .main-workspace { margin-right: 0; }
+            .mobile-lb-toggle { display: inline-flex; }
+            .global-leaderboard-sidebar {
+                width: 215px;
+                transform: translateX(100%);
+                transition: transform 0.3s ease;
+            }
+            .global-leaderboard-sidebar.mobile-open {
+                transform: translateX(0);
+            }
+            .modal {
+                width: 100%;
+            }
+            #toastContainer {
+                right: 16px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            nav { padding: 10px 15px; }
+            .container { padding: 0 10px; margin: 10px auto; }
+            .nav-title { font-size: 16px; }
+            .live-widgets { padding: 4px 10px; }
+            .widget-clock { font-size: 14px; }
+        }
+    </style>
+</head>
+<body data-theme="light">
+
+<!-- Full-Site Background Cover synced with #1 Champion Photo -->
+<div class="champion-bg-cover" aria-hidden="true">
+    <div class="champion-bg-image" id="championBgImage"></div>
+    <div class="champion-bg-overlay"></div>
+</div>
+
+<!-- Sticky Top Header Stack: Navigation Bar + Same-Width Top-3 Billboard Bar -->
+<header class="top-header-stack" id="topHeaderStack">
+    <nav id="topNavbar">
+        <div class="nav-left">
+            <div class="nav-title" id="navTitle" onclick="goHome()" title="Go to Home Page">TURK-WORK ADVANCED TRACKER</div>
+            <div class="live-widgets">
+                <div class="widget-clock" id="liveClock">00:00:00 AM</div>
+                <div class="widget-date" id="liveDate">Monday, December 14, 2026</div>
+            </div>
+        </div>
+
+        <div class="nav-menu">
+            <button class="btn-icon btn-home-nav" onclick="goHome()" title="Return to Home Page">🏠 <span id="btn-text-home">Home</span></button>
+            <div class="nav-item">Today: <span id="todayTotal">0</span></div>
+            <div class="nav-item">Yesterday: <span id="yesterdayTotal">0</span></div>
+
+            <button class="btn-icon" style="background: linear-gradient(135deg, #8b5cf6, #d946ef); border:none;" onclick="openAIToolModal()">🤖 AI-Tool</button>
+            <button class="btn-icon" onclick="openParagraphModal()">📝 <span id="btn-text-para">Paragraph</span></button>
+            <button class="btn-icon" onclick="openAnalyticsModal()">📊 <span id="btn-text-chart">Chart</span></button>
+            <button class="btn-icon" onclick="openCalendar()">📅 <span id="btn-text-cal">Calendar</span></button>
+            <button class="btn-icon" onclick="openSettings()">⚙️ <span id="btn-text-settings">Manage</span></button>
+            <button class="btn-icon mobile-lb-toggle" onclick="toggleMobileLeaderboard()">🏆 Leaderboard</button>
+            <button class="btn-icon" onclick="toggleTheme()" id="themeBtn">🌙</button>
+            <button class="btn-icon" style="background:#fbbf24; color:#0f172a;" onclick="toggleLanguage()" id="langBtn">বাংলা</button>
+        </div>
+    </nav>
+
+    <!-- Continuous Animated Digital Billboard Bar for Top #1, #2, #3 Profiles -->
+    <div class="podium-billboard-bar" id="podiumBillboardBar" role="region" aria-label="Top 3 Podium Billboard">
+        <div class="billboard-live-badge">
+            <span class="billboard-live-dot"></span>
+            <span id="billboardBadgeLabel">🏆 TOP 3 BILLBOARD</span>
+        </div>
+        <div class="billboard-viewport">
+            <div class="billboard-track" id="podiumBillboardTrack"></div>
+        </div>
+    </div>
+</header>
+
+<!-- Main Workspace Container -->
+<div class="main-workspace" id="mainWorkspace">
+    <div class="container">
+        <!-- Overview Stats Cards -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div>
+                    <div class="stat-lbl" id="lbl-today-count">Today's Total Tasks</div>
+                    <div class="stat-val" id="statTodayCount">0</div>
+                </div>
+                <span style="font-size:28px;">⚡</span>
+            </div>
+            
+            <div class="stat-card clickable" onclick="openEarningsModal('today')" title="Click to view Today's Earnings Dashboard">
+                <div>
+                    <div class="stat-lbl" id="lbl-today-earnings">Today's Estimated Earnings ↗</div>
+                    <div class="stat-val" id="statTodayEarnings">$0.00</div>
+                </div>
+                <span style="font-size:28px;">💰</span>
+            </div>
+            
+            <div class="stat-card clickable" onclick="openEarningsModal('month')" title="Click to view This Month's Earnings Dashboard">
+                <div>
+                    <div class="stat-lbl" id="lbl-month-earnings">This Month Earnings ↗</div>
+                    <div class="stat-val" id="statMonthEarnings">$0.00</div>
+                </div>
+                <span style="font-size:28px;">📅</span>
+            </div>
+        </div>
+
+        <!-- Target Progress & Time Loaders Grid -->
+        <div class="tracker-loaders" id="loadersContainer"></div>
+
+        <!-- Main Grid -->
+        <div class="grid">
+            <div class="card">
+                <div id="text-control-title" style="font-size: 13px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom:15px;">Click to Register Task (Alt+1..9)</div>
+                <div id="accountButtonsContainer"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header-flex">
+                    <div style="font-weight:800; font-size:16px;" id="text-log-title">Today's Running Log Sheet</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button class="btn-action" style="background:var(--success);" onclick="exportCSV()" id="btn-csv">Export CSV</button>
+                        <button class="btn-action" style="background:#1e293b;" onclick="submitAllToday()" id="text-submit-all">Submit Today's All Tasks</button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <div class="scroll-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th id="th-date">Date</th>
+                                    <th id="th-time">Time</th>
+                                    <th id="th-acc">Account</th>
+                                    <th id="th-count">Count</th>
+                                    <th id="th-target">Target Status</th>
+                                    <th style="text-align: center;" id="th-action">Delete</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Global Fixed Right-Side Leaderboard Sidebar (Visible on all pages below Navbar) -->
+<aside class="global-leaderboard-sidebar" id="globalLeaderboardSidebar" aria-label="Leaderboard">
+    <div class="lb-header">
+        <button type="button" class="lb-apply-link" onclick="openLeaderboardApplyModal()">Apply Request</button>
+        <div class="lb-title-pill">LEADER-BOARD</div>
+    </div>
+    <div class="lb-list" id="leaderboardListContainer"></div>
+</aside>
+
+<div id="toastContainer"></div>
+
+<!-- Entry Welcome & Congratulation Popup Modal for Top #1, #2, #3 Profiles -->
+<div class="welcome-entry-modal" id="podiumWelcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeModalHeading">
+    <div class="welcome-podium-box">
+        <button type="button" class="welcome-close-x" id="closeWelcomeModalBtn" onclick="closePodiumWelcomeModal()" title="বন্ধ করে সাইটে প্রবেশ করুন" aria-label="Close">✕</button>
+        <div style="display:inline-block; background:rgba(253,224,71,0.18); border:1px solid #fde047; color:#fde047; font-size:11px; font-weight:900; padding:4px 14px; border-radius:999px; margin-bottom:8px; letter-spacing:0.5px;">
+            ✨ WELCOME TO TURK-WORK PRO ✨
+        </div>
+        <h2 id="welcomeModalHeading" style="margin:0 0 6px 0; font-size:23px; font-weight:900; color:#fef08a;">🎉 শীর্ষ ৩ বিজয়ীকে আন্তরিক অভিনন্দন ও শুভেচ্ছা! 🎉</h2>
+        <p id="welcomeModalSubtitle" style="margin:0; font-size:13px; color:#cbd5e1; line-height:1.5;"></p>
+
+        <div class="welcome-podium-grid" id="welcomePodiumGrid"></div>
+
+        <div id="welcomeCongratulationBanner" style="background:rgba(255,255,255,0.08); border:1px solid rgba(253,224,71,0.35); border-radius:12px; padding:10px 14px; font-size:13px; font-weight:700; color:#f8fafc; margin-bottom:16px; line-height:1.5;"></div>
+
+        <button type="button" class="btn-action" style="background:linear-gradient(135deg, #f59e0b, #d97706); color:#0f172a; font-size:14px; font-weight:900; padding:11px 28px; border-radius:999px; box-shadow:0 6px 18px rgba(245,158,11,0.45);" onclick="closePodiumWelcomeModal()">
+            সাইটে প্রবেশ করুন ➔
+        </button>
+    </div>
+</div>
+
+<!-- Leaderboard Apply Request / Manage Modal -->
+<div class="modal" id="leaderboardApplyModal">
+    <div class="modal-content" style="max-width: 560px;">
+        <span class="close-modal" onclick="closeModal('leaderboardApplyModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" id="lbApplyHomeBtn" onclick="goHome()">🏠 Back to Home</button>
+        </div>
+        <h3 style="margin-top:0; color:var(--primary);" id="lbApplyModalTitle">🏆 Leaderboard Rankings</h3>
+
+        <h4 style="margin:12px 0 10px 0; font-size:13px; color:var(--text-muted);" id="lbCurrentListHeading">Current Profile List:</h4>
+        <div id="lbManageListContainer" style="max-height:340px; overflow-y:auto;"></div>
+    </div>
+</div>
+
+<!-- Leaderboard User Stats Modal -->
+<div class="modal" id="leaderboardStatsModal">
+    <div class="modal-content" style="max-width: 440px; text-align:center;">
+        <span class="close-modal" onclick="closeModal('leaderboardStatsModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+        <div id="lbStatsModalBody"></div>
+    </div>
+</div>
+
+<!-- Paragraph List Viewer Modal -->
+<div class="modal" id="paragraphModal">
+    <div class="modal-content">
+        <div class="modal-header-bar">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম</button>
+                <h3 id="modal-para-title" style="margin:0;">সংরক্ষিত প্যারাগ্রাফসমূহ</h3>
+                <select id="paraQuickSelector" class="form-control" style="padding:4px 8px; font-weight:bold; width:auto;" onchange="jumpToParagraph(this.value)">
+                    <option value="">Jump to Paragraph...</option>
+                </select>
+            </div>
+            <div class="modal-header-actions">
+                <button class="btn-action" onclick="closeModal('paragraphModal'); openSettingsView('paragraph');" style="background:var(--primary);">⚙️ Manage Paragraphs</button>
+                <span class="close-modal-icon" onclick="closeModal('paragraphModal')" title="Close">✕</span>
+            </div>
+        </div>
+        <div id="paragraphListContainer"></div>
+    </div>
+</div>
+
+<!-- Dynamic Earnings Dashboard Modal -->
+<div class="modal" id="earningsModal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeModal('earningsModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+        
+        <div class="filter-controls">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <label style="font-size:12px; font-weight:bold;">ফিল্টার টাইপ:</label>
+                <select id="filterTypeSelect" class="form-control" style="padding:6px; min-width:auto;" onchange="handleFilterTypeChange()">
+                    <option value="today">আজ (Today)</option>
+                    <option value="month">চলতি মাস (This Month)</option>
+                    <option value="customDate">তারিখ নির্বাচন (Custom Date)</option>
+                    <option value="customMonth">মাস নির্বাচন (Custom Month)</option>
+                </select>
+
+                <input type="date" id="customDatePicker" class="form-control" style="display:none; padding:5px;" onchange="updateEarningsByFilter()">
+                <input type="month" id="customMonthPicker" class="form-control" style="display:none; padding:5px;" onchange="updateEarningsByFilter()">
+            </div>
+
+            <button class="btn-action" style="background:var(--success);" onclick="printStatement()">🖨️ ডাউনলোড স্টেটমেন্ট (PDF)</button>
+        </div>
+
+        <div id="printableArea">
+            <h3 id="earningsModalTitle" style="margin-top:0;">আয়ের বিস্তারিত স্টেটমেন্ট</h3>
+            
+            <div class="earnings-dashboard-card">
+                <p id="earningsModalSub">মোট অর্জন</p>
+                <h2 id="earningsModalTotalVal">$0.00</h2>
+            </div>
+
+            <h4>অ্যাকাউন্ট অনুযায়ী কাজের হিসাব:</h4>
+            <div class="table-wrapper">
+                <table class="earnings-table">
+                    <thead>
+                        <tr>
+                            <th>অ্যাকাউন্ট নাম</th>
+                            <th>গড় মূল্য ($)</th>
+                            <th>মোট কাজ</th>
+                            <th>মোট আয় ($)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="earningsModalTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart Analytics Modal -->
+<div class="modal" id="analyticsModal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeModal('analyticsModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+        <h3 id="modal-chart-title">কাজের এনালিটিক্স ও পারফরম্যান্স</h3>
+        <div style="height:320px; position:relative;">
+            <canvas id="performanceChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Calendar Modal -->
+<div class="modal" id="calendarModal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeModal('calendarModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3 id="modal-calendar-title" style="margin:0;">কাজের ক্যালেন্ডার খাতা</h3>
+            <div>
+                <button class="btn-action" style="background:var(--border); color:var(--text-main);" onclick="changeMonth(-1)">◀</button>
+                <span id="calendarMonthYear" style="font-weight: bold; margin: 0 10px;"></span>
+                <button class="btn-action" style="background:var(--border); color:var(--text-main);" onclick="changeMonth(1)">▶</button>
+            </div>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+    </div>
+</div>
+
+<!-- Settings & Backup Modal (Two-Level System) -->
+<div class="modal" id="settingsModal">
+    <div class="modal-content" style="max-width: 650px;">
+        <span class="close-modal" onclick="closeModal('settingsModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+
+        <!-- Level 1: Main Settings Menu Grid -->
+        <div id="settingsMainMenu">
+            <h3 id="modal-settings-title" style="margin-top:0; margin-bottom:20px; text-align:center;">⚙️ Settings</h3>
+            
+            <div class="settings-menu-grid">
+                <div class="settings-menu-card" onclick="openSettingsView('account')">
+                    <div class="menu-left">
+                        <div class="menu-icon">⚙️</div>
+                        <div>
+                            <div class="menu-title">Account Settings</div>
+                            <div class="menu-desc">Account এবং Account-related Settings পরিচালনা করুন।</div>
+                        </div>
+                    </div>
+                    <div class="menu-arrow">›</div>
+                </div>
+
+                <div class="settings-menu-card" onclick="openSettingsView('paragraph')">
+                    <div class="menu-left">
+                        <div class="menu-icon">📝</div>
+                        <div>
+                            <div class="menu-title">Paragraph Management</div>
+                            <div class="menu-desc">আপনার Paragraph তৈরি, Edit, Delete ও Manage করুন।</div>
+                        </div>
+                    </div>
+                    <div class="menu-arrow">›</div>
+                </div>
+
+                <div class="settings-menu-card" onclick="openSettingsView('backup')">
+                    <div class="menu-left">
+                        <div class="menu-icon">📦</div>
+                        <div>
+                            <div class="menu-title">Data Backup & Restore</div>
+                            <div class="menu-desc">আপনার Data Backup অথবা Restore করুন।</div>
+                        </div>
+                    </div>
+                    <div class="menu-arrow">›</div>
+                </div>
+
+                <div class="settings-menu-card danger-card" onclick="openSettingsView('reset')">
+                    <div class="menu-left">
+                        <div class="menu-icon" style="color:var(--danger);">⚠️</div>
+                        <div>
+                            <div class="menu-title" style="color:var(--danger);">Reset</div>
+                            <div class="menu-desc">প্রয়োজন অনুযায়ী Data Reset বা Clear করুন।</div>
+                        </div>
+                    </div>
+                    <div class="menu-arrow">›</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Level 2 Sub-Page: 1. Account Settings View -->
+        <div id="viewAccountSettings" class="settings-sub-page" style="display:none;">
+            <div class="settings-view-header">
+                <button class="btn-back-settings" onclick="backToSettingsMenu()">← Back</button>
+                <h3 style="margin:0;">⚙️ Account Settings</h3>
+            </div>
+            
+            <div id="settingsAccountList"></div>
+
+            <div class="form-row" style="margin-top:15px;">
+                <input type="text" id="newAccountNameInput" class="form-control" placeholder="অ্যাকাউন্ট নাম...">
+                <input type="number" id="newAccountTargetInput" class="form-control" placeholder="কাজের টার্গেট (Ex: 10)">
+                <input type="number" id="newAccountHoursInput" class="form-control" placeholder="ঘণ্টা (Ex: 4)">
+                <input type="number" id="newAccountMinsInput" class="form-control" placeholder="মিনিট (Ex: 30)">
+                <input type="number" step="0.01" id="newAccountRateInput" class="form-control" placeholder="গড় মূল্য $ (Ex: 0.15)">
+                <button class="btn-action" onclick="saveAccount()" id="text-add-btn">যোগ করুন</button>
+            </div>
+        </div>
+
+        <!-- Level 2 Sub-Page: 2. Paragraph Management View -->
+        <div id="viewParagraphManagement" class="settings-sub-page" style="display:none;">
+            <div class="settings-view-header">
+                <button class="btn-back-settings" onclick="backToSettingsMenu()">← Back</button>
+                <h3 style="margin:0;">📝 Paragraph Management</h3>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <span style="font-weight:bold; font-size:14px; color:var(--text-muted);">সংরক্ষিত প্যারাগ্রাফ তালিকা</span>
+                <button class="btn-action" style="background:var(--success);" onclick="toggleParagraphBox()">+ Add Paragraph</button>
+            </div>
+
+            <div id="addParagraphBox" style="display:none; background:var(--bg-body); padding:15px; border-radius:12px; border:1px solid var(--border); margin-bottom:15px;">
+                <h5 id="paraBoxTitle" style="margin:0 0 10px 0;">নতুন প্যারাগ্রাফ তৈরি করুন</h5>
+                <input type="text" id="paragraphNameInput" class="form-control" style="width:100%; margin-bottom:10px;" placeholder="প্যারাগ্রাফের নাম (Optional) - Ex: Cover Letter">
+                <textarea id="paragraphTextArea" class="form-control" rows="5" style="width:100%; resize:vertical; font-family:inherit;" placeholder="এখানে প্যারাগ্রাফের বিস্তারিত লিখুন..."></textarea>
+                <div style="display:flex; gap:10px; margin-top:10px; justify-content:flex-end;">
+                    <button class="btn-action" style="background:var(--border); color:var(--text-main);" onclick="cancelParagraphEdit()">বাতিল</button>
+                    <button class="btn-action" style="background:var(--primary);" onclick="saveParagraph()">Save Paragraph</button>
+                </div>
+            </div>
+
+            <div id="settingsParagraphList"></div>
+        </div>
+
+        <!-- Level 2 Sub-Page: 3. Backup & Restore View -->
+        <div id="viewBackupRestore" class="settings-sub-page" style="display:none;">
+            <div class="settings-view-header">
+                <button class="btn-back-settings" onclick="backToSettingsMenu()">← Back</button>
+                <h3 style="margin:0;">📦 Data Backup & Restore</h3>
+            </div>
+
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:15px;">আপনার সিস্টেমে সংরক্ষিত সকল ডাটা JSON ফাইল হিসেবে ডাউনলোড বা রিস্টোর করতে নিচের অপশনগুলো ব্যবহার করুন:</p>
+            
+            <div class="form-row">
+                <button class="btn-action" style="background:var(--primary); padding:12px 18px; width:100%; justify-content:center; display:flex; gap:8px;" onclick="exportJSONData()">⬇ Export JSON Backup</button>
+                <input type="file" id="importFileInput" style="display:none" onchange="importJSONData(event)">
+                <button class="btn-action" style="background:var(--secondary); padding:12px 18px; width:100%; justify-content:center; display:flex; gap:8px;" onclick="document.getElementById('importFileInput').click()">⬆ Import JSON Backup</button>
+            </div>
+        </div>
+
+        <!-- Level 2 Sub-Page: 4. Reset Options View -->
+        <div id="viewResetOptions" class="settings-sub-page" style="display:none;">
+            <div class="settings-view-header">
+                <button class="btn-back-settings" onclick="backToSettingsMenu()">← Back</button>
+                <h3 style="margin:0; color:var(--danger);">⚠️ Reset Options</h3>
+            </div>
+
+            <div style="background:rgba(244, 63, 94, 0.08); border: 1px solid var(--danger); padding:15px; border-radius:12px; margin-bottom:20px;">
+                <p style="margin:0; font-size:13px; color:var(--danger); font-weight:600;">সতর্কতা: রিসেট করলে তথ্য মুছে যেতে পারে। প্রয়োজন অনুযায়ী বুঝে-শুনে অ্যাকশন নিন।</p>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+                <button class="btn-action" style="background:var(--border); color:var(--text-main); padding:14px; text-align:left; font-size:14px;" onclick="promptClearTodayRunning()" id="text-drop-clear">Clear Running Entries</button>
+                <button class="btn-action" style="background:var(--danger); padding:14px; text-align:left; font-size:14px;" onclick="promptClearAllData()" id="text-drop-master">Master Reset (All Data)</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Custom Confirmation Dialog for Reset & Submit Actions -->
+<div class="modal" id="resetConfirmModal" style="z-index: 1100;">
+    <div class="modal-content" style="max-width:400px; text-align:center; padding:24px;">
+        <span style="font-size:40px; display:block; margin-bottom:10px;">⚠️</span>
+        <h3 style="margin:0 0 10px 0;" id="resetConfirmTitle">Are you sure?</h3>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:20px;" id="resetConfirmMessage">This action may permanently remove your saved data.</p>
+        
+        <div style="display:flex; gap:10px; justify-content:center;">
+            <button class="btn-action" style="background:var(--border); color:var(--text-main); flex:1;" onclick="closeModal('resetConfirmModal')">Cancel</button>
+            <button class="btn-action" style="background:var(--danger); flex:1;" id="resetConfirmBtn">Confirm Reset</button>
+        </div>
+    </div>
+</div>
+
+<!-- Isolated AI-Tool Modal View -->
+<div class="modal" id="aiToolModal">
+    <div class="modal-content" style="max-width: 900px;">
+        <span class="close-modal" onclick="closeModal('aiToolModal')">&times;</span>
+        <div class="modal-home-bar">
+            <button type="button" class="btn-modal-home" onclick="goHome()">🏠 হোম পেইজে ফিরুন</button>
+        </div>
+        <h2 style="margin-top:0; color:var(--primary); display:flex; align-items:center; gap:8px;">🤖 Local AI Job-Fit Analyzer</h2>
+        <p style="font-size:12px; color:var(--text-muted); margin-bottom:20px;">100% Private & Offline Local Analysis (No API Cost)</p>
+
+        <!-- Form Inputs -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:20px;">
+            <!-- CV Input Box -->
+            <div style="background:var(--bg-body); padding:15px; border-radius:12px; border:1px solid var(--border);">
+                <h4 style="margin:0 0 10px 0;">1. Candidate CV</h4>
+                <label style="font-size:11px; font-weight:bold;">Upload File (PDF/DOCX/TXT):</label>
+                <input type="file" id="aiCvFile" class="form-control" accept=".pdf,.docx,.txt" style="margin-bottom:10px; width:100%;">
+                <label style="font-size:11px; font-weight:bold;">OR Paste CV Text:</label>
+                <textarea id="aiCvText" class="form-control" rows="6" style="width:100%; font-family:inherit;" placeholder="Paste Candidate CV here..."></textarea>
+            </div>
+
+            <!-- Job Description Box -->
+            <div style="background:var(--bg-body); padding:15px; border-radius:12px; border:1px solid var(--border);">
+                <h4 style="margin:0 0 10px 0;">2. Job Description</h4>
+                <label style="font-size:11px; font-weight:bold;">Upload File (PDF/DOCX/TXT):</label>
+                <input type="file" id="aiJdFile" class="form-control" accept=".pdf,.docx,.txt" style="margin-bottom:10px; width:100%;">
+                <label style="font-size:11px; font-weight:bold;">OR Paste Job Description:</label>
+                <textarea id="aiJdText" class="form-control" rows="6" style="width:100%; font-family:inherit;" placeholder="Paste Job Description here..."></textarea>
+            </div>
+        </div>
+
+        <button class="quick-btn" style="margin-top:20px; background:linear-gradient(135deg, #10b981, #059669);" onclick="runLocalAIAnalysis()">
+            ⚡ Analyze Candidate
+            <span class="sub" id="aiStatusText">Process using Local Ollama Engine</span>
+        </button>
+
+        <!-- Result Dashboard -->
+        <div id="aiResultsDashboard" style="display:none; margin-top:25px; border-top:2px dashed var(--border); padding-top:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-body); padding:15px; border-radius:12px; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <h3 id="resOverallMatch" style="margin:0; color:var(--primary);">Overall Match: --%</h3>
+                    <span id="resQualifiedBadge" class="badge badge-success" style="font-size:13px;">Qualified — YES</span>
+                </div>
+                <div id="resRecommendationBadge" style="font-weight:bold; font-size:14px; padding:8px 16px; border-radius:8px; background:rgba(16, 185, 129, 0.2); color:#10b981;">
+                    🟢 Strong Match — Apply
+                </div>
+            </div>
+
+            <!-- Metrics Breakdown -->
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:20px;">
+                <div style="background:var(--bg-card); padding:10px; border:1px solid var(--border); border-radius:8px; text-align:center;">
+                    <small>Skills Match</small>
+                    <div id="mSkills" style="font-weight:bold; font-size:18px;">0%</div>
+                </div>
+                <div style="background:var(--bg-card); padding:10px; border:1px solid var(--border); border-radius:8px; text-align:center;">
+                    <small>Experience Match</small>
+                    <div id="mExp" style="font-weight:bold; font-size:18px;">0%</div>
+                </div>
+                <div style="background:var(--bg-card); padding:10px; border:1px solid var(--border); border-radius:8px; text-align:center;">
+                    <small>Education Match</small>
+                    <div id="mEdu" style="font-weight:bold; font-size:18px;">0%</div>
+                </div>
+                <div style="background:var(--bg-card); padding:10px; border:1px solid var(--border); border-radius:8px; text-align:center;">
+                    <small>Certifications Match</small>
+                    <div id="mCert" style="font-weight:bold; font-size:18px;">0%</div>
+                </div>
+            </div>
+
+            <!-- Strengths & Weaknesses Sections -->
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:15px;">
+                <div style="background:rgba(16, 185, 129, 0.05); border:1px solid var(--success); padding:15px; border-radius:12px;">
+                    <h4 style="margin:0 0 10px 0; color:var(--success);">Key Strengths</h4>
+                    <ul id="listStrengths" style="margin:0; padding-left:18px; font-size:13px; line-height:1.6;"></ul>
+                </div>
+                <div style="background:rgba(245, 158, 11, 0.05); border:1px solid var(--warning); padding:15px; border-radius:12px;">
+                    <h4 style="margin:0 0 10px 0; color:var(--warning);">Missing / Weak Requirements</h4>
+                    <ul id="listMissing" style="margin:0; padding-left:18px; font-size:13px; line-height:1.6;"></ul>
+                </div>
+            </div>
+
+            <!-- Major Gaps -->
+            <div style="margin-top:15px; background:rgba(244, 63, 94, 0.08); border:1px solid var(--danger); padding:15px; border-radius:12px;">
+                <h4 style="margin:0 0 10px 0; color:var(--danger);">Major Gaps</h4>
+                <ul id="listGaps" style="margin:0; padding-left:18px; font-size:13px; line-height:1.6; color:var(--danger);"></ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentLanguage = 'en';
+    let currentCalDate = new Date();
+    let editingAccountId = null;
+    let editingParagraphNumber = null;
+    let lastDeletedTask = null;
+    let myChartInstance = null;
+    let activeSettingsView = 'menu';
+    let uploadedLeaderboardPhotoDataUrl = '';
+    let lastUpdatedLeaderboardProfileId = null;
+
+    const i18n = {
+        bn: {
+            title: "তুর্ক-কাজের দৈনিক হিসাব খাতা",
+            homeBtn: "হোম",
+            modalHomeBtn: "🏠 হোম পেইজে ফিরুন",
+            controlTitle: "ক্লিক করে কাজ জমা দিন (Alt+1..9)",
+            submitAll: "আজকের পুরো কাজ জমা দিন",
+            logTitle: "আজকের রানিং কাজের খাতা",
+            thDate: "তারিখ", thTime: "সময়", thAcc: "অ্যাকাউন্ট", thCount: "মোট কাজ", thTarget: "টার্গেট হিসেব", thAction: "মুছুন",
+            modalCalTitle: "কাজের ক্যালেন্ডার খাতা",
+            modalSetTitle: "অ্যাকাউন্ট, টার্গেট, সময় ও গড় মূল্য সেটআপ",
+            modalChartTitle: "গত ৭ দিনের কাজের গ্রাফ",
+            addBtn: "যোগ করুন", saveBtn: "সংরক্ষণ",
+            targetRem: "বাকি", targetDone: "সফল",
+            navCal: "ক্যালেন্ডার", navSet: "অ্যাকাউন্টস", navPara: "Paragraph",
+            lblTodayCount: "আজকের মোট কাজ", lblTodayEarnings: "আজকের আনুমানিক আয় ↗", lblMonthEarnings: "চলতি মাসের আয় ↗",
+            dropClear: "Clear Running Entries", dropMaster: "Master Reset (All Data)",
+            targetText: "কাজের টার্গেট", rateText: "গড় মূল্য",
+            lbApplyDesc: "নতুন প্রোফাইল যুক্ত করুন অথবা বিদ্যমান প্রোফাইলের % আপডেট করুন (% বাড়লে উপরে উঠবে, কমলে নিচে নামবে):",
+            lbNamePh: "ইউজারের নাম (Ex: Besu Das)",
+            lbPctPh: "পারফরম্যান্স % (Ex: 191)",
+            lbUrlPh: "প্রোফাইল ছবির লিংক (URL) দিন...",
+            lbUploadBtn: "📷 ছবি আপলোড",
+            lbSubmitBtn: "✅ লিডার-বোর্ডে যুক্ত / আপডেট করুন",
+            lbListHeading: "বর্তমান প্রোফাইল তালিকা:",
+            days: ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহ:", "শুক্র", "শনি"],
+            months: ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"],
+            weekdaysFull: ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"],
+            digits: {'0':'০','1':'১','2':'২','3':'৩','4':'৪','5':'৫','6':'৬','7':'৭','8':'৮','9':'৯'}
+        },
+        en: {
+            title: "TURK-WORK ADVANCED TRACKER",
+            homeBtn: "Home",
+            modalHomeBtn: "🏠 Back to Home",
+            controlTitle: "Click to Register Task (Alt+1..9)",
+            submitAll: "Submit Today's All Tasks",
+            logTitle: "Today's Running Log Sheet",
+            thDate: "Date", thTime: "Time", thAcc: "Account", thCount: "Count", thTarget: "Target Status", thAction: "Delete",
+            modalCalTitle: "Work Calendar History",
+            modalSetTitle: "Account & Time Setup",
+            modalChartTitle: "Last 7 Days Work Chart",
+            addBtn: "Add New", saveBtn: "Save",
+            targetRem: "Remaining", targetDone: "Success",
+            navCal: "Calendar", navSet: "Manage", navPara: "Paragraph",
+            lblTodayCount: "Today's Total Tasks", lblTodayEarnings: "Today's Estimated Earnings ↗", lblMonthEarnings: "This Month Earnings ↗",
+            dropClear: "Clear Running Entries", dropMaster: "Master Reset (All Data)",
+            targetText: "Work Target", rateText: "Avg Price",
+            lbApplyDesc: "Add a new profile or update an existing profile's % (higher % moves up, lower % moves down):",
+            lbNamePh: "User Name (Ex: Besu Das)",
+            lbPctPh: "Performance % (Ex: 191)",
+            lbUrlPh: "Enter profile photo link (URL)...",
+            lbUploadBtn: "📷 Upload Photo",
+            lbSubmitBtn: "✅ Add / Update on Leaderboard",
+            lbListHeading: "Current Profile List:",
+            days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+            months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+            weekdaysFull: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        }
+    };
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+    function buildOfflineAvatarDataUri(name, bgColor) {
+        const cleanName = (name || 'User').trim();
+        const parts = cleanName.split(/\s+/);
+        const initials = (parts.length > 1 ? parts[0][0] + parts[1][0] : cleanName.slice(0, 2)).toUpperCase();
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="360" viewBox="0 0 320 360">
+            <defs>
+                <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="${bgColor || '#1e293b'}"/>
+                    <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+            </defs>
+            <rect width="320" height="360" fill="url(#g)"/>
+            <circle cx="160" cy="128" r="56" fill="rgba(255,255,255,0.16)"/>
+            <path d="M72 300 C72 232, 248 232, 248 300" fill="rgba(255,255,255,0.16)"/>
+            <text x="160" y="142" font-family="Segoe UI, sans-serif" font-size="38" font-weight="800" fill="#ffffff" text-anchor="middle">${initials}</text>
+            <text x="160" y="334" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#cbd5e1" text-anchor="middle">${cleanName.slice(0, 18)}</text>
+        </svg>`;
+        return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    function translateDigits(str) {
+        if (currentLanguage === 'en' || str === null || str === undefined) return str;
+        return str.toString().replace(/[0-9]/g, w => i18n.bn.digits[w] || w);
+    }
+
+    function syncNavbarHeight() {
+        const headerEl = document.getElementById('topHeaderStack') || document.getElementById('topNavbar');
+        if (headerEl) {
+            const h = headerEl.offsetHeight;
+            document.documentElement.style.setProperty('--nav-height', `${h}px`);
+        }
+    }
+
+    function goHome() {
+        document.querySelectorAll('.modal').forEach(m => {
+            m.style.display = 'none';
+        });
+        const welcomeModal = document.getElementById('podiumWelcomeModal');
+        if (welcomeModal) {
+            welcomeModal.style.display = 'none';
+        }
+        const sidebar = document.getElementById('globalLeaderboardSidebar');
+        if (sidebar) {
+            sidebar.classList.remove('mobile-open');
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function playBeep() {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.value = 587.33;
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.1);
+        } catch (e) {}
+    }
+
+    function toggleTheme() {
+        const body = document.body;
+        const currentTheme = body.getAttribute('data-theme');
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        body.setAttribute('data-theme', newTheme);
+        document.getElementById('themeBtn').innerText = newTheme === 'dark' ? '☀️' : '🌙';
+        localStorage.setItem('theme', newTheme);
+    }
+
+    function updateLiveWidgets() {
+        const now = new Date();
+        let hours = now.getHours();
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        const timeStr = `${String(hours).padStart(2, '0')}:${minutes}:${seconds} ${ampm}`;
+        document.getElementById('liveClock').innerText = translateDigits(timeStr);
+
+        const dayName = i18n[currentLanguage].weekdaysFull[now.getDay()];
+        const dayDate = now.getDate();
+        const monthName = i18n[currentLanguage].months[now.getMonth()];
+        const year = now.getFullYear();
+
+        let dateStr = currentLanguage === 'bn'
+            ? `${dayName}, ${translateDigits(dayDate)} ${monthName} ${translateDigits(year)}`
+            : `${dayName}, ${monthName} ${dayDate}, ${year}`;
+        document.getElementById('liveDate').innerText = dateStr;
+
+        updateTimers();
+    }
+    setInterval(updateLiveWidgets, 1000);
+
+    function getAccounts() {
+        let accs = JSON.parse(localStorage.getItem('turk_accounts'));
+        if (!accs || accs.length === 0) {
+            accs = [
+                { id: 1, name: 'Account A', target: 10, targetHours: 8, targetMins: 30, rate: 0.25 },
+                { id: 2, name: 'Account B', target: 30, targetHours: 2, targetMins: 0, rate: 1.50 }
+            ];
+            localStorage.setItem('turk_accounts', JSON.stringify(accs));
+        }
+        return accs;
+    }
+
+    window.onload = function() {
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.body.setAttribute('data-theme', savedTheme);
+        document.getElementById('themeBtn').innerText = savedTheme === 'dark' ? '☀️' : '🌙';
+
+        applyLanguageUI();
+        syncNavbarHeight();
+        if (typeof ResizeObserver !== 'undefined') {
+            const headerEl = document.getElementById('topHeaderStack') || document.getElementById('topNavbar');
+            if (headerEl) {
+                new ResizeObserver(syncNavbarHeight).observe(headerEl);
+            }
+        }
+        window.addEventListener('resize', syncNavbarHeight);
+
+        updateLiveWidgets();
+        displayData();
+        renderLeaderboard();
+        openPodiumWelcomeModal();
+        setupKeyboardShortcuts();
+
+        window.addEventListener('popstate', function(e) {
+            if (document.getElementById('settingsModal').style.display === 'flex') {
+                if (e.state && e.state.settingsView && e.state.settingsView !== 'menu') {
+                    showSettingsSubPage(e.state.settingsView, false);
+                } else {
+                    showSettingsMainMenu(false);
+                }
+            }
+        });
+    };
+
+    function applyLanguageUI() {
+        document.documentElement.lang = currentLanguage;
+        document.getElementById('langBtn').innerText = currentLanguage === 'bn' ? 'English' : 'বাংলা';
+        const t = i18n[currentLanguage];
+
+        document.getElementById('navTitle').innerText = t.title;
+        document.getElementById('btn-text-home').innerText = t.homeBtn;
+        document.getElementById('text-control-title').innerText = t.controlTitle;
+        document.getElementById('text-submit-all').innerText = t.submitAll;
+        document.getElementById('text-log-title').innerText = t.logTitle;
+        document.getElementById('th-date').innerText = t.thDate;
+        document.getElementById('th-time').innerText = t.thTime;
+        document.getElementById('th-acc').innerText = t.thAcc;
+        document.getElementById('th-count').innerText = t.thCount;
+        document.getElementById('th-target').innerText = t.thTarget;
+        document.getElementById('th-action').innerText = t.thAction;
+        document.getElementById('lbl-today-count').innerText = t.lblTodayCount;
+        document.getElementById('lbl-today-earnings').innerText = t.lblTodayEarnings;
+        document.getElementById('lbl-month-earnings').innerText = t.lblMonthEarnings;
+        document.getElementById('btn-text-cal').innerText = t.navCal;
+        document.getElementById('btn-text-settings').innerText = t.navSet;
+        document.getElementById('btn-text-para').innerText = t.navPara;
+        document.getElementById('text-drop-clear').innerText = t.dropClear;
+        document.getElementById('text-drop-master').innerText = t.dropMaster;
+
+        document.querySelectorAll('.btn-modal-home').forEach(btn => {
+            if (btn.id !== 'paraModalHomeBtn') {
+                btn.innerText = t.modalHomeBtn;
+            }
+        });
+
+        const lbDesc = document.getElementById('lbApplyModalDesc');
+        if (lbDesc) lbDesc.innerText = t.lbApplyDesc;
+        const lbName = document.getElementById('lbInputName');
+        if (lbName) lbName.placeholder = t.lbNamePh;
+        const lbPct = document.getElementById('lbInputPercent');
+        if (lbPct) lbPct.placeholder = t.lbPctPh;
+        const lbUrl = document.getElementById('lbInputPhotoUrl');
+        if (lbUrl) lbUrl.placeholder = t.lbUrlPh;
+        const lbUpBtn = document.getElementById('lbUploadPhotoBtn');
+        if (lbUpBtn) lbUpBtn.innerText = t.lbUploadBtn;
+        const lbSubBtn = document.getElementById('lbSubmitProfileBtn');
+        if (lbSubBtn) lbSubBtn.innerText = t.lbSubmitBtn;
+        const lbListH = document.getElementById('lbCurrentListHeading');
+        if (lbListH) lbListH.innerText = t.lbListHeading;
+    }
+
+    function toggleLanguage() {
+        currentLanguage = currentLanguage === 'bn' ? 'en' : 'bn';
+        applyLanguageUI();
+        updateLiveWidgets();
+        displayData();
+        renderLeaderboard();
+        syncNavbarHeight();
+    }
+
+    function addQuickTask(accountName) {
+        playBeep();
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const timeStr = now.toTimeString().substring(0, 5);
+
+        let runningLogs = JSON.parse(localStorage.getItem('runningLogs')) || [];
+        
+        let accTimers = JSON.parse(localStorage.getItem('accTimers')) || {};
+        if (!accTimers[accountName] || accTimers[accountName].date !== dateStr) {
+            accTimers[accountName] = { date: dateStr, startTime: now.getTime() };
+            localStorage.setItem('accTimers', JSON.stringify(accTimers));
+        }
+
+        runningLogs.push({
+            id: now.getTime() + Math.random(),
+            date: dateStr,
+            time: timeStr,
+            account: accountName,
+            count: 1
+        });
+
+        localStorage.setItem('runningLogs', JSON.stringify(runningLogs));
+        displayData();
+
+        const accs = getAccounts();
+        const targetAcc = accs.find(a => a.name === accountName);
+        if (targetAcc && typeof confetti === 'function') {
+            const currentAccCount = runningLogs.filter(l => l.account === accountName && l.date === dateStr).reduce((s, x) => s + x.count, 0);
+            if (currentAccCount === targetAcc.target) {
+                confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+            }
+        }
+    }
+
+    function removeTask(id) {
+        let runningLogs = JSON.parse(localStorage.getItem('runningLogs')) || [];
+        const taskToRemove = runningLogs.find(log => log.id === id);
+        if (taskToRemove) {
+            lastDeletedTask = taskToRemove;
+            runningLogs = runningLogs.filter(log => log.id !== id);
+            localStorage.setItem('runningLogs', JSON.stringify(runningLogs));
+            displayData();
+            showUndoToast();
+        }
+    }
+
+    function showUndoToast() {
+        const container = document.getElementById('toastContainer');
+        container.innerHTML = `
+            <div class="toast">
+                <span>Task removed</span>
+                <span class="toast-undo" onclick="undoDelete()">UNDO</span>
+            </div>
+        `;
+        setTimeout(() => { container.innerHTML = ''; }, 4000);
+    }
+
+    function showSimpleToast(msg) {
+        const container = document.getElementById('toastContainer');
+        container.innerHTML = `<div class="toast"><span>${msg}</span></div>`;
+        setTimeout(() => { container.innerHTML = ''; }, 3200);
+    }
+
+    function undoDelete() {
+        if (lastDeletedTask) {
+            let runningLogs = JSON.parse(localStorage.getItem('runningLogs')) || [];
+            runningLogs.push(lastDeletedTask);
+            localStorage.setItem('runningLogs', JSON.stringify(runningLogs));
+            lastDeletedTask = null;
+            document.getElementById('toastContainer').innerHTML = '';
+            displayData();
+        }
+    }
+
+    function displayData() {
+        const accounts = getAccounts();
+        const runningLogs = JSON.parse(localStorage.getItem('runningLogs')) || [];
+        const finalLogs = JSON.parse(localStorage.getItem('finalLogs')) || [];
+        const allLogs = [...finalLogs, ...runningLogs];
+
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const yest = new Date(now);
+        yest.setDate(yest.getDate() - 1);
+        const yesterdayStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+        const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+        let todayNavbarTotal = 0, yesterdayNavbarTotal = 0, todayEarnings = 0, monthEarnings = 0;
+        let todayAccCounts = {};
+        accounts.forEach(a => todayAccCounts[a.name] = 0);
+
+        allLogs.forEach(log => {
+            const matchedAcc = accounts.find(a => a.name === log.account);
+            const rate = matchedAcc ? (parseFloat(matchedAcc.rate) || 0) : 0;
+
+            if (log.date === todayStr) {
+                todayNavbarTotal += log.count;
+                todayEarnings += log.count * rate;
+            }
+            if (log.date === yesterdayStr) {
+                yesterdayNavbarTotal += log.count;
+            }
+            if (log.date && log.date.startsWith(currentMonthPrefix)) {
+                monthEarnings += log.count * rate;
+            }
+        });
+
+        runningLogs.forEach(log => {
+            if (log.date === todayStr && todayAccCounts[log.account] !== undefined) {
+                todayAccCounts[log.account] += log.count;
+            }
+        });
+
+        document.getElementById('todayTotal').innerText = translateDigits(todayNavbarTotal);
+        document.getElementById('yesterdayTotal').innerText = translateDigits(yesterdayNavbarTotal);
+        document.getElementById('statTodayCount').innerText = translateDigits(todayNavbarTotal);
+        document.getElementById('statTodayEarnings').innerText = `$${translateDigits(todayEarnings.toFixed(2))}`;
+        document.getElementById('statMonthEarnings').innerText = `$${translateDigits(monthEarnings.toFixed(2))}`;
+
+        const loadersContainer = document.getElementById('loadersContainer');
+        loadersContainer.innerHTML = '';
+        const tl = i18n[currentLanguage].targetText;
+
+        accounts.forEach(acc => {
+            const currentCount = todayAccCounts[acc.name] || 0;
+            const myTarget = acc.target || 10;
+            const percentage = Math.min(Math.round((currentCount / myTarget) * 100), 100);
+            const rateFormatted = (parseFloat(acc.rate) || 0).toFixed(2);
+
+            const card = document.createElement('div');
+            card.className = 'loader-card';
+            card.innerHTML = `
+                <div class="loader-info">
+                    <span>${escapeHtml(acc.name)} <small style="color:var(--text-muted);">($${rateFormatted}/task)</small></span>
+                    <span style="font-size:11px;">${tl}: ${translateDigits(currentCount)}/${translateDigits(myTarget)} (${translateDigits(percentage)}%)</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+                </div>
+
+                <div class="loader-info" style="margin-top:12px;">
+                    <span style="font-size:11px; color:var(--text-muted);">⏱️ টার্গেট সময়: ${translateDigits(acc.targetHours || 0)}ঘ:${translateDigits(acc.targetMins || 0)}মি</span>
+                    <span style="font-size:11px; font-weight:800; color:var(--danger);" id="time-text-${acc.id}">--:--:--</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="time-bar-fill" id="time-bar-${acc.id}"></div>
+                </div>
+            `;
+            loadersContainer.appendChild(card);
+        });
+
+        updateTimers();
+
+        const btnContainer = document.getElementById('accountButtonsContainer');
+        btnContainer.innerHTML = '';
+
+        accounts.forEach((acc, index) => {
+            const btn = document.createElement('button');
+            btn.className = 'quick-btn';
+            btn.onclick = () => addQuickTask(acc.name);
+            btn.innerHTML = `
+                ${escapeHtml(acc.name)}
+                <span class="sub">+1 Task <span class="shortcut-badge">Alt+${index + 1}</span></span>
+            `;
+            btnContainer.appendChild(btn);
+        });
+
+        const tableBody = document.getElementById('logTableBody');
+        tableBody.innerHTML = '';
+        let cumulativeDayAccCounter = {};
+        const t = i18n[currentLanguage];
+
+        runningLogs.forEach(log => {
+            const cacheKey = `${log.date}_${log.account}`;
+            cumulativeDayAccCounter[cacheKey] = (cumulativeDayAccCounter[cacheKey] || 0) + log.count;
+
+            const tr = document.createElement('tr');
+            const currentCumCount = cumulativeDayAccCounter[cacheKey];
+            const matchedAcc = accounts.find(a => a.name === log.account);
+            const myTarget = matchedAcc ? (matchedAcc.target || 10) : 10;
+
+            let targetLabel = '';
+            if (currentCumCount <= myTarget) {
+                let remaining = myTarget - currentCumCount;
+                targetLabel = `<span class="badge badge-danger">${translateDigits(myTarget)} - ${translateDigits(currentCumCount)} = ${translateDigits(remaining)} ${t.targetRem}</span>`;
+            } else {
+                let extra = currentCumCount - myTarget;
+                targetLabel = `<span class="badge badge-success">${translateDigits(myTarget)} + ${translateDigits(extra)} = ${translateDigits(currentCumCount)} ${t.targetDone}</span>`;
+            }
+
+            tr.innerHTML = `
+                <td>${translateDigits(log.date)}</td>
+                <td>${translateDigits(log.time)}</td>
+                <td><strong>${escapeHtml(log.account)}</strong></td>
+                <td><b style="color:var(--primary);">${translateDigits(currentCumCount)}</b></td>
+                <td>${targetLabel}</td>
+                <td style="text-align:center;"><button class="remove-btn" onclick="removeTask(${log.id})">✕</button></td>
+            `;
+            tableBody.insertBefore(tr, tableBody.firstChild);
+        });
+    }
+
+    function updateTimers() {
+        const accounts = getAccounts();
+        const accTimers = JSON.parse(localStorage.getItem('accTimers')) || {};
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+        accounts.forEach(acc => {
+            const bar = document.getElementById(`time-bar-${acc.id}`);
+            const text = document.getElementById(`time-text-${acc.id}`);
+            if (!bar || !text) return;
+
+            const totalAllocatedMs = ((acc.targetHours || 0) * 3600 + (acc.targetMins || 0) * 60) * 1000;
+            
+            if (totalAllocatedMs <= 0) {
+                text.innerText = currentLanguage === 'bn' ? "সময় সেট করা নেই" : "No time set";
+                bar.style.width = '0%';
+                return;
+            }
+
+            const timerInfo = accTimers[acc.name];
+            
+            if (!timerInfo || timerInfo.date !== todayStr) {
+                const h = String(acc.targetHours || 0).padStart(2, '0');
+                const m = String(acc.targetMins || 0).padStart(2, '0');
+                const suffix = currentLanguage === 'bn' ? 'Baki' : 'Left';
+                text.innerText = translateDigits(`${h}:${m}:00 ${suffix}`);
+                bar.style.width = '100%';
+            } else {
+                const elapsedMs = now.getTime() - timerInfo.startTime;
+                const remainingMs = totalAllocatedMs - elapsedMs;
+
+                if (remainingMs <= 0) {
+                    text.innerText = translateDigits("00:00:00 (Time Over!)");
+                    bar.style.width = '0%';
+                } else {
+                    const pct = Math.max(0, (remainingMs / totalAllocatedMs) * 100);
+                    bar.style.width = `${pct}%`;
+
+                    const remSecs = Math.floor(remainingMs / 1000);
+                    const hours = Math.floor(remSecs / 3600);
+                    const mins = Math.floor((remSecs % 3600) / 60);
+                    const secs = remSecs % 60;
+
+                    const formatted = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                    text.innerText = translateDigits(`${formatted}`);
+                }
+            }
+        });
+    }
+
+    /* ---------------------------------------------------- */
+    /* GLOBAL LEADERBOARD (PROFILES FROM GOOGLE DRIVE)      */
+    /* ---------------------------------------------------- */
+    const LEADERBOARD_STORAGE_KEY = 'turk_leaderboard_profiles_v6';
+
+    function buildDriveImageUrls(driveId) {
+        return {
+            primary: `https://lh3.googleusercontent.com/d/${driveId}=w600`,
+            fallback1: `https://drive.google.com/thumbnail?id=${driveId}&sz=w600`,
+            fallback2: `https://drive.google.com/uc?export=view&id=${driveId}`
+        };
+    }
+
+    function getDefaultLeaderboardProfiles() {
+        const avatarColors = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#dc2626', '#2563eb', '#0891b2', '#4f46e5', '#be123c'];
+        const rawProfiles = [
+            { id: 'lb_1', name: 'Mamunur Rashid', percent: 95.5, driveId: '1mhOMd-tl1nslrYTri0MQ5ln-pPLoWzBY', tasks: 205, streak: 10 },
+            { id: 'lb_2', name: 'Shofikul Islam', percent: 123.5, driveId: '1VHJwjzdKOC4-vVp5sLSCbirPGT_iyiJz', tasks: 268, streak: 14 },
+            { id: 'lb_3', name: 'Mustakim Billah', percent: 141.8, driveId: '1BGAfAC1BVwhIU2MrXNrs_mdGq1dII194', tasks: 312, streak: 17 },
+            { id: 'lb_4', name: 'Rana Khan', percent: 137, driveId: '1lHbcpwzYmyObURKHFU_Lc25XS5SL_0sk', tasks: 298, streak: 15 },
+            { id: 'lb_5', name: 'Saiyem Hasan', percent: 100.6, driveId: '16K6YZy7gjX3H5mynhEAdxZsgliBQqB7A', tasks: 218, streak: 11 },
+            { id: 'lb_6', name: 'UF USUF', percent: 117, driveId: '1LA9OLAzxdKJ-DMLSGLRc8ARnuPFaR-g2', tasks: 252, streak: 13 },
+            { id: 'lb_7', name: 'Yusuf SHEIKH', percent: 133, driveId: '1CkIJ5OjZa1fRmGx53G1rVxQI1SzqDC6q', tasks: 288, streak: 14 },
+            { id: 'lb_8', name: 'Akash Sheikh', percent: 146.1, driveId: '1i3HMTRA_VMAqHhGlfRw7jlHC8XbR4ety', tasks: 325, streak: 18 },
+            { id: 'lb_9', name: 'Ariyan Khan', percent: 99, driveId: '1TnQgN3tY40uO7j1_AtE4EYpNzz-TdoOk', tasks: 212, streak: 10 },
+            { id: 'lb_10', name: 'Tanzimul islam', percent: 114.1, driveId: '1FNK-O7vi81Qpm6wwcVdZnehO7EgkfQGf', tasks: 245, streak: 12 },
+            { id: 'lb_11', name: 'Said Sheikh', percent: 109, driveId: '1tb23WYaFFiebV6117ze-G_zBs5aU671H', tasks: 234, streak: 11 },
+            { id: 'lb_12', name: 'A.S Sowrav', percent: 0, driveId: '1dF85b3k1cG2edMbYpC06gLkPPBX1aG_c', tasks: 0, streak: 0 },
+            { id: 'lb_13', name: 'Ti- Mubasshir', percent: 0, driveId: '10G9YH52_O7e8GxEtD2W2woLra40oWWWW', tasks: 0, streak: 0 },
+            { id: 'lb_14', name: 'Safiya Tarannum', percent: 0, driveId: '1TqJ5ySjBB2NK99GSNN0KZHLNJ5qfQNVr', tasks: 0, streak: 0 }
+        ];
+
+        return rawProfiles.map((item, idx) => {
+            const urls = buildDriveImageUrls(item.driveId);
+            return {
+                id: item.id,
+                name: item.name,
+                percent: item.percent,
+                photo: urls.primary,
+                fallback1: urls.fallback1,
+                fallback2: urls.fallback2,
+                offlineAvatar: buildOfflineAvatarDataUri(item.name, avatarColors[idx % avatarColors.length]),
+                tasks: item.tasks,
+                streak: item.streak,
+                delta: 0
+            };
+        });
+    }
+
+    function getLeaderboardProfiles() {
+        let profiles = JSON.parse(localStorage.getItem(LEADERBOARD_STORAGE_KEY));
+        if (!profiles || !Array.isArray(profiles) || profiles.length === 0) {
+            profiles = getDefaultLeaderboardProfiles();
+            localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(profiles));
+        }
+        return profiles;
+    }
+
+    function saveLeaderboardProfiles(list) {
+        localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function handleLeaderboardImgError(imgEl) {
+        const step = parseInt(imgEl.dataset.fallbackStep || '0', 10);
+        if (step === 0 && imgEl.dataset.fb1) {
+            imgEl.dataset.fallbackStep = '1';
+            imgEl.src = imgEl.dataset.fb1;
+        } else if (step <= 1 && imgEl.dataset.fb2) {
+            imgEl.dataset.fallbackStep = '2';
+            imgEl.src = imgEl.dataset.fb2;
+        } else if (imgEl.dataset.offline) {
+            imgEl.onerror = null;
+            imgEl.src = imgEl.dataset.offline;
+        }
+    }
+
+    function updateChampionBackgroundCover(champion) {
+        const bgEl = document.getElementById('championBgImage');
+        if (!bgEl || !champion) return;
+
+        const candidates = [champion.photo, champion.fallback1, champion.fallback2, champion.offlineAvatar].filter(Boolean);
+        let idx = 0;
+
+        function tryLoadNext() {
+            if (idx >= candidates.length) return;
+            const currentUrl = candidates[idx++];
+            if (currentUrl.startsWith('data:')) {
+                bgEl.style.backgroundImage = `url("${currentUrl}")`;
+                return;
+            }
+            const probe = new Image();
+            probe.onload = function() {
+                bgEl.style.backgroundImage = `url("${currentUrl}")`;
+            };
+            probe.onerror = function() {
+                tryLoadNext();
+            };
+            probe.src = currentUrl;
+        }
+
+        tryLoadNext();
+    }
+
+    function celebrateRank1Champion(name, pct) {
+        if (typeof confetti === 'function') {
+            confetti({
+                particleCount: 95,
+                spread: 75,
+                origin: { x: 0.88, y: 0.35 },
+                colors: ['#fde047', '#f59e0b', '#ffffff', '#38bdf8']
+            });
+        }
+        showSimpleToast(`👑 Grand Champion: ${name} (${pct}%)!`);
+    }
+
+    function celebrateRank2RunnerUp(name, pct) {
+        if (typeof confetti === 'function') {
+            confetti({
+                particleCount: 80,
+                spread: 70,
+                origin: { x: 0.88, y: 0.55 },
+                colors: ['#ffffff', '#e2e8f0', '#38bdf8', '#94a3b8']
+            });
+        }
+        showSimpleToast(`🥈 Silver Runner-Up: ${name} (${pct}%)!`);
+    }
+
+    function renderLeaderboard() {
+        const container = document.getElementById('leaderboardListContainer');
+        if (!container) return;
+
+        const profiles = getLeaderboardProfiles().slice().sort((a, b) => {
+            const diff = (parseFloat(b.percent) || 0) - (parseFloat(a.percent) || 0);
+            if (diff !== 0) return diff;
+            return (b.tasks || 0) - (a.tasks || 0);
+        });
+
+        if (profiles.length > 0) {
+            updateChampionBackgroundCover(profiles[0]);
+        }
+
+        renderTop3BillboardAndWelcome(profiles.slice(0, 3));
+
+        container.innerHTML = '';
+
+        profiles.forEach((user, index) => {
+            const rank = index + 1;
+            const pct = parseFloat(user.percent) || 0;
+            const delta = parseFloat(user.delta) || 0;
+            const fallbackAvatar = user.offlineAvatar || buildOfflineAvatarDataUri(user.name, '#0284c7');
+
+            const card = document.createElement('div');
+            let rankClass = '';
+            if (rank === 1) rankClass = 'rank-1';
+            else if (rank === 2) rankClass = 'rank-2';
+            else if (rank === 3) rankClass = 'rank-3';
+
+            const isRecentlyUpdated = lastUpdatedLeaderboardProfileId === user.id;
+            card.className = `lb-card ${rankClass} ${isRecentlyUpdated ? 'recently-updated' : ''}`.trim();
+
+            let cornerTagHtml = '';
+            let ribbonHtml = '';
+            let trophyHtml = '';
+            let nameStyle = '';
+            let pillClass = 'lb-percent-pill';
+
+            if (rank === 1) {
+                cornerTagHtml = `<span class="lb-corner-tag">⭐ MVP</span>`;
+                ribbonHtml = `<div class="lb-ribbon-bar">👑 GRAND CHAMPION 👑</div>`;
+                trophyHtml = `<div class="lb-trophy" style="cursor:pointer;" onclick="celebrateRank1Champion('${escapeHtml(user.name)}', ${pct})" title="Celebrate Champion!">👑 🏆 👑</div>`;
+                nameStyle = 'color:#fef08a; font-size:17px;';
+                pillClass = 'lb-percent-pill light-pill';
+            } else if (rank === 2) {
+                cornerTagHtml = `<span class="lb-corner-tag">💎 ELITE #2</span>`;
+                ribbonHtml = `<div class="lb-ribbon-bar">🥈 SILVER RUNNER-UP</div>`;
+                trophyHtml = `<div class="lb-trophy" style="cursor:pointer;" onclick="celebrateRank2RunnerUp('${escapeHtml(user.name)}', ${pct})" title="Celebrate Runner-Up!">🥈 🏅 🥈</div>`;
+                nameStyle = 'color:#f1f5f9; font-size:16.5px;';
+                pillClass = 'lb-percent-pill light-pill';
+            } else if (rank === 3) {
+                cornerTagHtml = `<span class="lb-corner-tag">🔥 TOP 3</span>`;
+                ribbonHtml = `<div class="lb-ribbon-bar">🥉 BRONZE STAR</div>`;
+                trophyHtml = `<div class="lb-trophy">🥉</div>`;
+                nameStyle = 'color:#ffedd5;';
+            }
+
+            let deltaHtml = '';
+            if (delta > 0) {
+                deltaHtml = `<span class="lb-delta-badge up">▲ +${delta}%</span>`;
+            } else if (delta < 0) {
+                deltaHtml = `<span class="lb-delta-badge down">▼ ${delta}%</span>`;
+            }
+
+            card.innerHTML = `
+                <div class="lb-photo-box">
+                    <span class="lb-rank-badge">#${rank}</span>
+                    ${cornerTagHtml}
+                    <img
+                        src="${escapeHtml(user.photo || fallbackAvatar)}"
+                        data-fb1="${escapeHtml(user.fallback1 || '')}"
+                        data-fb2="${escapeHtml(user.fallback2 || '')}"
+                        data-offline="${escapeHtml(fallbackAvatar)}"
+                        alt="${escapeHtml(user.name)}"
+                        onerror="handleLeaderboardImgError(this)"
+                    >
+                    ${ribbonHtml}
+                </div>
+                <div class="lb-card-body">
+                    ${trophyHtml}
+                    <div class="lb-user-name" style="${nameStyle}">${escapeHtml(user.name)}</div>
+                    <div>
+                        <span class="${pillClass}">${pct}%</span>
+                        ${deltaHtml}
+                    </div>
+                    <button type="button" class="lb-view-stats-btn" onclick="openLeaderboardUserStats('${user.id}')">VIEW STATS ➔</button>
+                </div>
+            `;
+
+            container.appendChild(card);
+        });
+
+        renderLeaderboardManageList();
+    }
+
+    function renderLeaderboardManageList() {
+        const manageContainer = document.getElementById('lbManageListContainer');
+        if (!manageContainer) return;
+
+        const list = getLeaderboardProfiles().slice().sort((a, b) => (parseFloat(b.percent) || 0) - (parseFloat(a.percent) || 0));
+        manageContainer.innerHTML = '';
+
+        list.forEach((p, i) => {
+            const div = document.createElement('div');
+            div.className = 'acc-item';
+            div.innerHTML = `
+                <span><strong>#${i + 1} ${escapeHtml(p.name)}</strong> — <b style="color:var(--primary);">${p.percent}%</b></span>
+            `;
+            manageContainer.appendChild(div);
+        });
+    }
+
+    function openLeaderboardApplyModal() {
+        renderLeaderboardManageList();
+        document.getElementById('leaderboardApplyModal').style.display = 'flex';
+    }
+
+    function handleLeaderboardPhotoUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            uploadedLeaderboardPhotoDataUrl = e.target.result;
+            const statusEl = document.getElementById('lbPhotoFileStatus');
+            if (statusEl) statusEl.innerText = `✅ ছবি নির্বাচন করা হয়েছে: ${file.name}`;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function extractDriveIdFromInput(rawUrl) {
+        if (!rawUrl) return null;
+        const match = rawUrl.match(/\/d\/([a-zA-Z0-9_-]{15,})/) || rawUrl.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+        return match ? match[1] : null;
+    }
+
+    function submitLeaderboardProfile() {
+        const name = document.getElementById('lbInputName').value.trim();
+        const percentVal = parseFloat(document.getElementById('lbInputPercent').value);
+        const photoUrlInput = document.getElementById('lbInputPhotoUrl').value.trim();
+
+        if (!name || isNaN(percentVal)) {
+            showSimpleToast("অনুগ্রহ করে নাম এবং সঠিক % দিন!");
+            return;
+        }
+
+        let profiles = getLeaderboardProfiles();
+        const existingIndex = profiles.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+
+        let finalPhoto = uploadedLeaderboardPhotoDataUrl || photoUrlInput;
+        let fb1 = '';
+        let fb2 = '';
+        const driveId = extractDriveIdFromInput(photoUrlInput);
+        if (driveId) {
+            const urls = buildDriveImageUrls(driveId);
+            finalPhoto = urls.primary;
+            fb1 = urls.fallback1;
+            fb2 = urls.fallback2;
+        }
+
+        if (existingIndex !== -1) {
+            const oldPct = parseFloat(profiles[existingIndex].percent) || 0;
+            const delta = parseFloat((percentVal - oldPct).toFixed(1));
+            profiles[existingIndex].percent = percentVal;
+            profiles[existingIndex].delta = delta;
+            if (finalPhoto) {
+                profiles[existingIndex].photo = finalPhoto;
+                profiles[existingIndex].fallback1 = fb1;
+                profiles[existingIndex].fallback2 = fb2;
+            }
+            lastUpdatedLeaderboardProfileId = profiles[existingIndex].id;
+            showSimpleToast(`✅ ${name}-এর র‍্যাংক ${percentVal}% আপডেট হয়েছে!`);
+        } else {
+            const newId = 'lb_' + Date.now();
+            const offlineAvatar = buildOfflineAvatarDataUri(name, '#0284c7');
+            profiles.push({
+                id: newId,
+                name: name,
+                percent: percentVal,
+                photo: finalPhoto || offlineAvatar,
+                fallback1: fb1,
+                fallback2: fb2,
+                offlineAvatar: offlineAvatar,
+                tasks: Math.round(percentVal * 2.1),
+                streak: Math.max(1, Math.round(percentVal / 10)),
+                delta: 0
+            });
+            lastUpdatedLeaderboardProfileId = newId;
+            showSimpleToast(`🎉 নতুন প্রোফাইল ${name} (${percentVal}%) যুক্ত হয়েছে!`);
+        }
+
+        saveLeaderboardProfiles(profiles);
+        renderLeaderboard();
+        closeModal('leaderboardApplyModal');
+    }
+
+    function deleteLeaderboardProfile(id) {
+        let profiles = getLeaderboardProfiles().filter(p => p.id !== id);
+        saveLeaderboardProfiles(profiles);
+        renderLeaderboard();
+        showSimpleToast("প্রোফাইলটি লিডার-বোর্ড থেকে মুছে ফেলা হয়েছে।");
+    }
+
+    function openLeaderboardUserStats(id) {
+        const profiles = getLeaderboardProfiles().slice().sort((a, b) => (parseFloat(b.percent) || 0) - (parseFloat(a.percent) || 0));
+        const rankIndex = profiles.findIndex(p => p.id === id);
+        if (rankIndex === -1) return;
+
+        const user = profiles[rankIndex];
+        const rank = rankIndex + 1;
+        const pct = parseFloat(user.percent) || 0;
+        const fallbackAvatar = user.offlineAvatar || buildOfflineAvatarDataUri(user.name, '#0284c7');
+
+        const body = document.getElementById('lbStatsModalBody');
+        body.innerHTML = `
+            <div style="width:130px; height:150px; margin:0 auto 12px auto; border-radius:16px; overflow:hidden; border:3px solid var(--primary); background:#0f172a;">
+                <img
+                    src="${escapeHtml(user.photo || fallbackAvatar)}"
+                    data-fb1="${escapeHtml(user.fallback1 || '')}"
+                    data-fb2="${escapeHtml(user.fallback2 || '')}"
+                    data-offline="${escapeHtml(fallbackAvatar)}"
+                    alt="${escapeHtml(user.name)}"
+                    style="width:100%; height:100%; object-fit:cover; object-position:center 18%; display:block;"
+                    onerror="handleLeaderboardImgError(this)"
+                >
+            </div>
+            <span class="badge badge-success" style="font-size:12px;">Rank #${rank}</span>
+            <h3 style="margin:8px 0 4px 0; font-size:21px;">${escapeHtml(user.name)}</h3>
+            <div style="font-size:26px; font-weight:900; color:var(--primary); margin-bottom:14px;">${pct}%</div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div style="background:var(--bg-body); padding:10px; border-radius:10px; border:1px solid var(--border);">
+                    <small style="color:var(--text-muted);">Completed Tasks</small>
+                    <div style="font-size:18px; font-weight:800;">${user.tasks || Math.round(pct * 2.1)}</div>
+                </div>
+                <div style="background:var(--bg-body); padding:10px; border-radius:10px; border:1px solid var(--border);">
+                    <small style="color:var(--text-muted);">Active Streak</small>
+                    <div style="font-size:18px; font-weight:800;">${user.streak || Math.max(1, Math.round(pct / 10))} Days</div>
+                </div>
+            </div>
+        `;
+
+        closeModal('leaderboardApplyModal');
+        document.getElementById('leaderboardStatsModal').style.display = 'flex';
+    }
+
+    function toggleMobileLeaderboard() {
+        const sidebar = document.getElementById('globalLeaderboardSidebar');
+        if (sidebar) {
+            sidebar.classList.toggle('mobile-open');
+        }
+    }
+
+    /* ---------------------------------------------------- */
+    /* TOP-3 ANIMATED BILLBOARD & ENTRY WELCOME POPUP       */
+    /* ---------------------------------------------------- */
+    function renderTop3BillboardAndWelcome(top3) {
+        const track = document.getElementById('podiumBillboardTrack');
+        const badgeLabel = document.getElementById('billboardBadgeLabel');
+        const podiumGrid = document.getElementById('welcomePodiumGrid');
+        const headingEl = document.getElementById('welcomeModalHeading');
+        const subEl = document.getElementById('welcomeModalSubtitle');
+        const bannerEl = document.getElementById('welcomeCongratulationBanner');
+        const enterBtn = document.querySelector('#podiumWelcomeModal .btn-action');
+
+        if (!top3 || top3.length === 0) return;
+
+        const isBn = currentLanguage === 'bn';
+        if (badgeLabel) {
+            badgeLabel.innerText = isBn ? '🏆 শীর্ষ ৩ বিলবোর্ড' : '🏆 TOP 3 BILLBOARD';
+        }
+
+        const medals = ['👑 #1 CHAMPION', '🥈 #2 RUNNER-UP', '🥉 #3 BRONZE STAR'];
+        const wishesEn = [
+            'Heartiest Congratulations on holding the #1 Champion Crown!',
+            'Outstanding performance securing the #2 Podium spot!',
+            'Fantastic achievement claiming #3 on the Leaderboard!'
+        ];
+        const wishesBn = [
+            '#১ চ্যাম্পিয়ন মুকুট অর্জনের জন্য আন্তরিক অভিনন্দন ও শুভেচ্ছা!',
+            'অসাধারণ পারফরম্যান্সে #২ স্থান অর্জনের জন্য অভিনন্দন!',
+            'লিডারবোর্ডে #৩ স্থান অর্জনের জন্য প্রাণঢালা শুভেচ্ছা!'
+        ];
+
+        // Build seamless ticker items (duplicated 2x for continuous CSS marquee loop)
+        if (track) {
+            const leadText = isBn
+                ? `🎉 অভিনন্দন ও শুভেচ্ছা! বর্তমান শীর্ষ ৩ পারফর্মার: ${top3.map((u, idx) => `#${idx + 1} ${u.name} (${u.percent}%)`).join('  •  ')} ✨`
+                : `🎉 Congratulations & Best Wishes to Our Top 3 Leaders: ${top3.map((u, idx) => `#${idx + 1} ${u.name} (${u.percent}%)`).join('  •  ')} ✨`;
+
+            const buildSingleSequence = () => {
+                let html = `<span class="billboard-greeting-lead">${escapeHtml(leadText)}</span>`;
+                top3.forEach((user, idx) => {
+                    const rank = idx + 1;
+                    const fallbackAvatar = user.offlineAvatar || buildOfflineAvatarDataUri(user.name, '#0284c7');
+                    const wish = isBn ? wishesBn[idx] : wishesEn[idx];
+                    html += `
+                        <div class="billboard-profile-chip chip-rank-${rank}" onclick="openLeaderboardUserStats('${user.id}')" title="View ${escapeHtml(user.name)} Stats">
+                            <img
+                                class="billboard-avatar"
+                                src="${escapeHtml(user.photo || fallbackAvatar)}"
+                                data-fb1="${escapeHtml(user.fallback1 || '')}"
+                                data-fb2="${escapeHtml(user.fallback2 || '')}"
+                                data-offline="${escapeHtml(fallbackAvatar)}"
+                                alt="${escapeHtml(user.name)}"
+                                onerror="handleLeaderboardImgError(this)"
+                            >
+                            <span class="billboard-rank-tag">${medals[idx]}</span>
+                            <span class="billboard-name">${escapeHtml(user.name)}</span>
+                            <span class="billboard-pct">${user.percent}%</span>
+                            <span class="billboard-wish-text">— ${escapeHtml(wish)}</span>
+                        </div>
+                    `;
+                });
+                return html;
+            };
+
+            track.innerHTML = buildSingleSequence() + buildSingleSequence();
+        }
+
+        // Populate Entry Welcome Popup Modal
+        if (headingEl) {
+            headingEl.innerText = isBn
+                ? '🎉 শীর্ষ ৩ বিজয়ীকে আন্তরিক অভিনন্দন ও শুভেচ্ছা! 🎉'
+                : '🎉 Heartiest Congratulations to Our Top 3 Champions! 🎉';
+        }
+        if (subEl) {
+            subEl.innerText = isBn
+                ? 'আমাদের প্ল্যাটফর্মের বর্তমান সেরা ৩ পারফর্মারদের অসাধারণ সাফল্যের জন্য জানাই প্রাণঢালা অভিনন্দন:'
+                : 'Warmest greetings and congratulations to the top 3 highest-performing members on our leaderboard:';
+        }
+        if (enterBtn) {
+            enterBtn.innerText = isBn ? 'সাইটে প্রবেশ করুন ➔' : 'Enter Dashboard ➔';
+        }
+
+        if (podiumGrid) {
+            // Arrange visually as Podium: #2 (left), #1 (center), #3 (right) when 3 exist
+            const podiumOrder = top3.length === 3 ? [1, 0, 2] : top3.map((_, i) => i);
+            podiumGrid.innerHTML = podiumOrder.map(idx => {
+                const user = top3[idx];
+                const rank = idx + 1;
+                const fallbackAvatar = user.offlineAvatar || buildOfflineAvatarDataUri(user.name, '#0284c7');
+                const badgeIcon = rank === 1 ? '👑 #1' : (rank === 2 ? '🥈 #2' : '🥉 #3');
+                return `
+                    <div class="welcome-podium-card wp-rank-${rank}">
+                        <span style="font-size:11px; font-weight:900; padding:3px 10px; border-radius:999px; background:${rank === 1 ? '#fde047' : (rank === 2 ? '#e2e8f0' : '#fb923c')}; color:#0f172a; margin-bottom:8px;">
+                            ${badgeIcon}
+                        </span>
+                        <div class="wp-photo-wrap">
+                            <img
+                                src="${escapeHtml(user.photo || fallbackAvatar)}"
+                                data-fb1="${escapeHtml(user.fallback1 || '')}"
+                                data-fb2="${escapeHtml(user.fallback2 || '')}"
+                                data-offline="${escapeHtml(fallbackAvatar)}"
+                                alt="${escapeHtml(user.name)}"
+                                onerror="handleLeaderboardImgError(this)"
+                            >
+                        </div>
+                        <div style="font-size:15px; font-weight:900; color:#ffffff; margin-bottom:4px; line-height:1.25;">${escapeHtml(user.name)}</div>
+                        <div style="font-size:13px; font-weight:900; color:#38bdf8; background:rgba(0,0,0,0.45); padding:2px 12px; border-radius:999px;">${user.percent}%</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        if (bannerEl) {
+            const namesLine = top3.map((u, idx) => `#${idx + 1} ${escapeHtml(u.name)} (${u.percent}%)`).join(' • ');
+            bannerEl.innerHTML = isBn
+                ? `🌟 বিশেষ শুভেচ্ছা বার্তা: <strong>${namesLine}</strong> — আপনাদের অসাধারণ পরিশ্রম ও সাফল্যের জন্য অভিনন্দন! এগিয়ে চলুন আরও বহুদূর।`
+                : `🌟 Special Congratulatory Message: <strong>${namesLine}</strong> — Congratulations on your remarkable consistency and excellence! Keep shining!`;
+        }
+    }
+
+    function openPodiumWelcomeModal() {
+        const modal = document.getElementById('podiumWelcomeModal');
+        if (!modal) return;
+        modal.style.display = 'flex';
+        try {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 75,
+                    spread: 70,
+                    origin: { y: 0.55 },
+                    colors: ['#fde047', '#f59e0b', '#38bdf8', '#ffffff']
+                });
+            }
+        } catch (e) {}
+    }
+
+    function closePodiumWelcomeModal() {
+        const modal = document.getElementById('podiumWelcomeModal');
+        if (modal) {
+            modal.style.display = 'none';
+        }
+    }
+
+    /* ---------------------------------------------------- */
+    /* PARAGRAPH MANAGEMENT SYSTEM                          */
+    /* ---------------------------------------------------- */
+    function getParagraphs() {
+        return JSON.parse(localStorage.getItem('turk_paragraphs')) || [];
+    }
+
+    function saveParagraphsToStorage(paras) {
+        localStorage.setItem('turk_paragraphs', JSON.stringify(paras));
+    }
+
+    function openParagraphModal() {
+        document.getElementById('paragraphModal').style.display = 'flex';
+        renderParagraphList();
+    }
+
+    function renderParagraphList() {
+        const container = document.getElementById('paragraphListContainer');
+        const selector = document.getElementById('paraQuickSelector');
+        const list = getParagraphs();
+
+        container.innerHTML = '';
+        selector.innerHTML = '<option value="">Select / Jump to Paragraph...</option>';
+
+        if (list.length === 0) {
+            container.innerHTML = `
+                <div style="text-align:center; padding:30px; color:var(--text-muted);">
+                    <p style="font-size:16px; margin-bottom:10px;">No saved paragraphs found!</p>
+                    <small>Open Manage ⚙️ → "Paragraph Management" to add your saved paragraphs.</small>
+                </div>
+            `;
+            return;
+        }
+
+        list.forEach(p => {
+            const formattedNum = translateDigits(p.pNumber);
+            const displayName = p.name ? `${formattedNum}. ${escapeHtml(p.name)}` : `${formattedNum}.`;
+
+            const opt = document.createElement('option');
+            opt.value = `para_card_${p.id}`;
+            opt.innerText = displayName;
+            selector.appendChild(opt);
+
+            const card = document.createElement('div');
+            card.className = 'para-card';
+            card.id = `para_card_${p.id}`;
+            card.innerHTML = `
+                <div class="para-header">
+                    <span class="para-badge">${displayName}</span>
+                    <button class="copy-btn" onclick="copyParagraphText('${p.id}', this)">📋 Copy Text</button>
+                </div>
+                <div class="para-content" id="para-text-${p.id}" onclick="toggleReadingMode(this)">${escapeHtml(p.text)}</div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    function toggleReadingMode(element) {
+        document.querySelectorAll('.para-content').forEach(el => {
+            if (el !== element) {
+                el.classList.remove('reading-mode');
+            }
+        });
+        element.classList.toggle('reading-mode');
+    }
+
+    function jumpToParagraph(cardId) {
+        if (!cardId) return;
+        const element = document.getElementById(cardId);
+        if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            document.querySelectorAll('.para-card').forEach(c => c.classList.remove('highlighted'));
+            element.classList.add('highlighted');
+
+            const contentEl = element.querySelector('.para-content');
+            if (contentEl) {
+                toggleReadingMode(contentEl);
+            }
+
+            setTimeout(() => {
+                element.classList.remove('highlighted');
+            }, 2500);
+        }
+    }
+
+    function fallbackCopyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    function copyParagraphText(id, btnElement) {
+        const list = getParagraphs();
+        const target = list.find(item => item.id === id);
+        if (!target) return;
+
+        const onCopied = () => {
+            const origText = btnElement.innerHTML;
+            btnElement.innerHTML = '✅ Copied!';
+            btnElement.style.background = 'var(--success)';
+            const labelName = target.name ? target.name : `Paragraph ${target.pNumber}`;
+            showSimpleToast(`${labelName} copied to clipboard!`);
+            setTimeout(() => {
+                btnElement.innerHTML = origText;
+                btnElement.style.background = 'var(--secondary)';
+            }, 2000);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(target.text).then(onCopied).catch(() => {
+                if (fallbackCopyText(target.text)) onCopied();
+                else showSimpleToast('Unable to copy text!');
+            });
+        } else if (fallbackCopyText(target.text)) {
+            onCopied();
+        } else {
+            showSimpleToast('Unable to copy text!');
+        }
+    }
+
+    function toggleParagraphBox() {
+        const box = document.getElementById('addParagraphBox');
+        if (box.style.display === 'none' || !box.style.display) {
+            box.style.display = 'block';
+            document.getElementById('paragraphNameInput').focus();
+        } else {
+            cancelParagraphEdit();
+        }
+    }
+
+    function cancelParagraphEdit() {
+        editingParagraphNumber = null;
+        document.getElementById('addParagraphBox').style.display = 'none';
+        document.getElementById('paragraphNameInput').value = '';
+        document.getElementById('paragraphTextArea').value = '';
+        document.getElementById('paraBoxTitle').innerText = 'Create New Paragraph';
+    }
+
+    function saveParagraph() {
+        const name = document.getElementById('paragraphNameInput').value.trim();
+        const text = document.getElementById('paragraphTextArea').value.trim();
+        if (!text) {
+            showSimpleToast('Please enter the paragraph text!');
+            return;
+        }
+
+        let list = getParagraphs();
+
+        if (editingParagraphNumber !== null) {
+            list = list.map(p => p.pNumber === editingParagraphNumber ? { ...p, name: name, text: text } : p);
+            editingParagraphNumber = null;
+            showSimpleToast('Paragraph updated successfully!');
+        } else {
+            let maxPNumber = 0;
+            list.forEach(p => {
+                if (p.pNumber > maxPNumber) maxPNumber = p.pNumber;
+            });
+            const nextPNumber = maxPNumber + 1;
+
+            list.push({
+                id: 'p_' + Date.now(),
+                pNumber: nextPNumber,
+                name: name,
+                text: text
+            });
+            showSimpleToast(`Paragraph #${nextPNumber} ${name || ''} saved!`);
+        }
+
+        saveParagraphsToStorage(list);
+        cancelParagraphEdit();
+        renderSettingsParagraphs();
+        renderParagraphList();
+    }
+
+    function editParagraph(pNumber) {
+        const list = getParagraphs();
+        const target = list.find(p => p.pNumber === pNumber);
+        if (target) {
+            editingParagraphNumber = pNumber;
+            document.getElementById('addParagraphBox').style.display = 'block';
+            document.getElementById('paragraphNameInput').value = target.name || '';
+            document.getElementById('paragraphTextArea').value = target.text;
+            document.getElementById('paraBoxTitle').innerText = `Edit #${pNumber} ${target.name || ''}`;
+            document.getElementById('paragraphNameInput').focus();
+        }
+    }
+
+    function deleteParagraph(pNumber) {
+        const confirmModal = document.getElementById('resetConfirmModal');
+        document.getElementById('resetConfirmTitle').innerText = `Delete Paragraph #${pNumber}?`;
+        document.getElementById('resetConfirmMessage').innerText = 'Are you sure you want to remove this saved paragraph?';
+
+        const btn = document.getElementById('resetConfirmBtn');
+        btn.style.background = 'var(--danger)';
+        btn.innerText = 'Confirm Delete';
+        btn.onclick = function() {
+            let list = getParagraphs().filter(p => p.pNumber !== pNumber);
+            saveParagraphsToStorage(list);
+            renderSettingsParagraphs();
+            renderParagraphList();
+            showSimpleToast(`Paragraph #${pNumber} deleted!`);
+            closeModal('resetConfirmModal');
+        };
+        confirmModal.style.display = 'flex';
+    }
+
+    function renderSettingsParagraphs() {
+        const container = document.getElementById('settingsParagraphList');
+        const list = getParagraphs();
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+            container.innerHTML = '<p style="font-size:12px; color:var(--text-muted);">No paragraphs saved yet. Click "+ Add Paragraph" above to create one.</p>';
+            return;
+        }
+
+        list.forEach(p => {
+            const shortText = p.text.length > 40 ? p.text.substring(0, 40) + '...' : p.text;
+            const formattedNum = translateDigits(p.pNumber);
+            const displayName = p.name ? `${formattedNum}. ${escapeHtml(p.name)}` : `${formattedNum}.`;
+
+            const div = document.createElement('div');
+            div.className = 'acc-item';
+            div.innerHTML = `
+                <span><strong>${displayName}</strong> <span style="color:var(--text-muted); font-size:12px;">(${escapeHtml(shortText)})</span></span>
+                <div>
+                    <button onclick="editParagraph(${p.pNumber})" style="background:none; border:none; color:var(--primary); cursor:pointer; font-weight:bold;">📝 Edit</button>
+                    <button onclick="deleteParagraph(${p.pNumber})" style="background:none; border:none; color:var(--danger); cursor:pointer; font-weight:bold; margin-left:8px;">✕ Delete</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    /* ---------------------------------------------------- */
+    /* EARNINGS STATEMENT DASHBOARD                         */
+    /* ---------------------------------------------------- */
+    function openEarningsModal(defaultType) {
+        const modal = document.getElementById('earningsModal');
+        const filterSelect = document.getElementById('filterTypeSelect');
+
+        filterSelect.value = defaultType;
+        handleFilterTypeChange();
+        modal.style.display = 'flex';
+    }
+
+    function handleFilterTypeChange() {
+        const filterType = document.getElementById('filterTypeSelect').value;
+        const datePicker = document.getElementById('customDatePicker');
+        const monthPicker = document.getElementById('customMonthPicker');
+
+        datePicker.style.display = 'none';
+        monthPicker.style.display = 'none';
+
+        if (filterType === 'customDate') {
+            datePicker.style.display = 'inline-block';
+            if (!datePicker.value) {
+                const now = new Date();
+                datePicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            }
+        } else if (filterType === 'customMonth') {
+            monthPicker.style.display = 'inline-block';
+            if (!monthPicker.value) {
+                const now = new Date();
+                monthPicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            }
+        }
+
+        updateEarningsByFilter();
+    }
+
+    function updateEarningsByFilter() {
+        const filterType = document.getElementById('filterTypeSelect').value;
+        const title = document.getElementById('earningsModalTitle');
+        const sub = document.getElementById('earningsModalSub');
+        const totalVal = document.getElementById('earningsModalTotalVal');
+        const tableBody = document.getElementById('earningsModalTableBody');
+
+        const accounts = getAccounts();
+        const allLogs = [...(JSON.parse(localStorage.getItem('finalLogs')) || []), ...(JSON.parse(localStorage.getItem('runningLogs')) || [])];
+        const now = new Date();
+
+        let filterCondition = () => false;
+
+        if (filterType === 'today') {
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            filterCondition = (logDate) => logDate === todayStr;
+            title.innerText = "Today's Earnings Statement";
+            sub.innerText = `Total Earnings Today (${todayStr})`;
+        } else if (filterType === 'month') {
+            const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            filterCondition = (logDate) => logDate && logDate.startsWith(monthPrefix);
+            title.innerText = "This Month's Earnings Statement";
+            sub.innerText = `Total Earnings This Month (${monthPrefix})`;
+        } else if (filterType === 'customDate') {
+            const selDate = document.getElementById('customDatePicker').value;
+            filterCondition = (logDate) => logDate === selDate;
+            title.innerText = "Custom Date Earnings Statement";
+            sub.innerText = `Date: ${selDate || 'N/A'}`;
+        } else if (filterType === 'customMonth') {
+            const selMonth = document.getElementById('customMonthPicker').value;
+            filterCondition = (logDate) => logDate && logDate.startsWith(selMonth);
+            title.innerText = "Custom Month Earnings Statement";
+            sub.innerText = `Month: ${selMonth || 'N/A'}`;
+        }
+
+        let accTaskCounts = {};
+        accounts.forEach(a => accTaskCounts[a.name] = 0);
+
+        allLogs.forEach(log => {
+            if (filterCondition(log.date)) {
+                accTaskCounts[log.account] = (accTaskCounts[log.account] || 0) + log.count;
+            }
+        });
+
+        let grandTotal = 0;
+        tableBody.innerHTML = '';
+
+        accounts.forEach(acc => {
+            const count = accTaskCounts[acc.name] || 0;
+            const rate = parseFloat(acc.rate) || 0;
+            const totalForAcc = count * rate;
+            grandTotal += totalForAcc;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${escapeHtml(acc.name)}</strong></td>
+                <td>$${translateDigits(rate.toFixed(2))}</td>
+                <td>${translateDigits(count)}</td>
+                <td><b style="color:var(--success);">$${translateDigits(totalForAcc.toFixed(2))}</b></td>
+            `;
+            tableBody.appendChild(tr);
+        });
+
+        totalVal.innerText = `$${translateDigits(grandTotal.toFixed(2))}`;
+    }
+
+    function printStatement() {
+        window.print();
+    }
+
+    function submitAllToday() {
+        let runningLogs = JSON.parse(localStorage.getItem('runningLogs')) || [];
+        if (runningLogs.length === 0) {
+            showSimpleToast('No running tasks to submit!');
+            return;
+        }
+
+        const confirmModal = document.getElementById('resetConfirmModal');
+        document.getElementById('resetConfirmTitle').innerText = "Submit Today's All Tasks?";
+        document.getElementById('resetConfirmMessage').innerText = "All running entries will be saved into your permanent history log.";
+
+        const btn = document.getElementById('resetConfirmBtn');
+        btn.style.background = 'var(--success)';
+        btn.innerText = 'Confirm Submit';
+        btn.onclick = function() {
+            let finalLogs = JSON.parse(localStorage.getItem('finalLogs')) || [];
+            finalLogs = [...finalLogs, ...runningLogs];
+            localStorage.setItem('finalLogs', JSON.stringify(finalLogs));
+            localStorage.removeItem('runningLogs');
+            btn.style.background = 'var(--danger)';
+            btn.innerText = 'Confirm Reset';
+            displayData();
+            showSimpleToast("✅ All today's tasks submitted!");
+            closeModal('resetConfirmModal');
+        };
+        confirmModal.style.display = 'flex';
+    }
+
+    function exportJSONData() {
+        const data = {
+            accounts: getAccounts(),
+            paragraphs: getParagraphs(),
+            leaderboard: getLeaderboardProfiles(),
+            accTimers: JSON.parse(localStorage.getItem('accTimers')) || {},
+            runningLogs: JSON.parse(localStorage.getItem('runningLogs')) || [],
+            finalLogs: JSON.parse(localStorage.getItem('finalLogs')) || []
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `turk_work_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function importJSONData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (data.accounts) localStorage.setItem('turk_accounts', JSON.stringify(data.accounts));
+                if (data.paragraphs) localStorage.setItem('turk_paragraphs', JSON.stringify(data.paragraphs));
+                if (data.leaderboard) saveLeaderboardProfiles(data.leaderboard);
+                if (data.accTimers) localStorage.setItem('accTimers', JSON.stringify(data.accTimers));
+                if (data.runningLogs) localStorage.setItem('runningLogs', JSON.stringify(data.runningLogs));
+                if (data.finalLogs) localStorage.setItem('finalLogs', JSON.stringify(data.finalLogs));
+                showSimpleToast('✅ Data restored successfully!');
+                displayData();
+                renderLeaderboard();
+                closeModal('settingsModal');
+            } catch (err) {
+                showSimpleToast('Invalid JSON backup file format!');
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    function exportCSV() {
+        const allLogs = [...(JSON.parse(localStorage.getItem('finalLogs')) || []), ...(JSON.parse(localStorage.getItem('runningLogs')) || [])];
+        if (allLogs.length === 0) {
+            showSimpleToast('No data available to export!');
+            return;
+        }
+
+        const accounts = getAccounts();
+        let csvContent = "data:text/csv;charset=utf-8,\uFEFFDate,Time,Account,Count,Rate ($)\n";
+
+        allLogs.forEach(l => {
+            const matchedAcc = accounts.find(a => a.name === l.account);
+            const rate = matchedAcc ? (parseFloat(matchedAcc.rate) || 0).toFixed(2) : "0.00";
+            const textFormattedDate = `="${l.date.toString().trim()}"`;
+            csvContent += `${textFormattedDate},${l.time},${l.account},${l.count},${rate}\n`;
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `turk_work_export_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    function openAnalyticsModal() {
+        document.getElementById('analyticsModal').style.display = 'flex';
+        renderChart();
+    }
+
+    function renderChart() {
+        const canvas = document.getElementById('performanceChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        const ctx = canvas.getContext('2d');
+        const allLogs = [...(JSON.parse(localStorage.getItem('finalLogs')) || []), ...(JSON.parse(localStorage.getItem('runningLogs')) || [])];
+
+        const last7Days = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            last7Days.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+        }
+
+        const counts = last7Days.map(dateStr => {
+            return allLogs.filter(l => l.date === dateStr).reduce((s, x) => s + x.count, 0);
+        });
+
+        if (myChartInstance) myChartInstance.destroy();
+
+        myChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: last7Days,
+                datasets: [{
+                    label: 'Daily Tasks Count',
+                    data: counts,
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                    fill: true,
+                    tension: 0.3,
+                    borderWidth: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    function setupKeyboardShortcuts() {
+        document.addEventListener('keydown', (e) => {
+            if (e.altKey && e.key >= '1' && e.key <= '9') {
+                const index = parseInt(e.key, 10) - 1;
+                const accs = getAccounts();
+                if (accs[index]) addQuickTask(accs[index].name);
+            } else if (e.key === 'Escape') {
+                closePodiumWelcomeModal();
+                document.querySelectorAll('.modal').forEach(m => {
+                    m.style.display = 'none';
+                });
+            }
+        });
+    }
+
+    /* ---------------------------------------------------- */
+    /* TWO-LEVEL SETTINGS NAVIGATION FUNCTIONS              */
+    /* ---------------------------------------------------- */
+    function openSettings() {
+        document.getElementById('settingsModal').style.display = 'flex';
+        showSettingsMainMenu(true);
+    }
+
+    function showSettingsMainMenu(pushHistory = true) {
+        activeSettingsView = 'menu';
+        document.getElementById('settingsMainMenu').style.display = 'block';
+        document.getElementById('viewAccountSettings').style.display = 'none';
+        document.getElementById('viewParagraphManagement').style.display = 'none';
+        document.getElementById('viewBackupRestore').style.display = 'none';
+        document.getElementById('viewResetOptions').style.display = 'none';
+
+        if (pushHistory) {
+            try { history.pushState({ settingsView: 'menu' }, '', '#settings'); } catch (e) {}
+        }
+    }
+
+    function openSettingsView(type) {
+        document.getElementById('settingsModal').style.display = 'flex';
+        showSettingsSubPage(type, true);
+    }
+
+    function showSettingsSubPage(type, pushHistory = true) {
+        activeSettingsView = type;
+        document.getElementById('settingsMainMenu').style.display = 'none';
+        document.getElementById('viewAccountSettings').style.display = 'none';
+        document.getElementById('viewParagraphManagement').style.display = 'none';
+        document.getElementById('viewBackupRestore').style.display = 'none';
+        document.getElementById('viewResetOptions').style.display = 'none';
+
+        if (type === 'account') {
+            document.getElementById('viewAccountSettings').style.display = 'block';
+            renderSettings();
+        } else if (type === 'paragraph') {
+            document.getElementById('viewParagraphManagement').style.display = 'block';
+            renderSettingsParagraphs();
+        } else if (type === 'backup') {
+            document.getElementById('viewBackupRestore').style.display = 'block';
+        } else if (type === 'reset') {
+            document.getElementById('viewResetOptions').style.display = 'block';
+        }
+
+        if (pushHistory) {
+            try { history.pushState({ settingsView: type }, '', `#settings-${type}`); } catch (e) {}
+        }
+    }
+
+    function backToSettingsMenu() {
+        showSettingsMainMenu(true);
+    }
+
+    function openCalendar() {
+        document.getElementById('calendarModal').style.display = 'flex';
+        renderCalendar();
+    }
+
+    function closeModal(id) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    }
+
+    function renderSettings() {
+        const accounts = getAccounts();
+        const container = document.getElementById('settingsAccountList');
+        container.innerHTML = '';
+
+        accounts.forEach(acc => {
+            const rateFormatted = (parseFloat(acc.rate) || 0).toFixed(2);
+            const hrs = acc.targetHours || 0;
+            const mins = acc.targetMins || 0;
+            const div = document.createElement('div');
+            div.className = 'acc-item';
+            div.innerHTML = `
+                <span><strong>${escapeHtml(acc.name)}</strong> (Target: ${translateDigits(acc.target || 10)}, Time: ${translateDigits(hrs)}h ${translateDigits(mins)}m, Avg: $${translateDigits(rateFormatted)})</span>
+                <div>
+                    <button onclick="editAccount(${acc.id}, '${escapeHtml(acc.name)}', ${acc.target}, ${hrs}, ${mins}, ${acc.rate || 0})" style="background:none; border:none; color:var(--primary); cursor:pointer; font-weight:bold;">📝 Edit</button>
+                    <button onclick="deleteAccount(${acc.id})" style="background:none; border:none; color:var(--danger); cursor:pointer; font-weight:bold; margin-left:8px;">✕ Delete</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function editAccount(id, name, target, targetHours, targetMins, rate) {
+        editingAccountId = id;
+        document.getElementById('newAccountNameInput').value = name;
+        document.getElementById('newAccountTargetInput').value = target;
+        document.getElementById('newAccountHoursInput').value = targetHours;
+        document.getElementById('newAccountMinsInput').value = targetMins;
+        document.getElementById('newAccountRateInput').value = rate;
+        document.getElementById('text-add-btn').innerText = i18n[currentLanguage].saveBtn;
+    }
+
+    function saveAccount() {
+        const name = document.getElementById('newAccountNameInput').value.trim();
+        const target = parseInt(document.getElementById('newAccountTargetInput').value, 10) || 10;
+        const targetHours = parseInt(document.getElementById('newAccountHoursInput').value, 10) || 0;
+        const targetMins = parseInt(document.getElementById('newAccountMinsInput').value, 10) || 0;
+        const rate = parseFloat(document.getElementById('newAccountRateInput').value) || 0;
+        if (!name) return;
+
+        let accounts = getAccounts();
+        if (editingAccountId) {
+            accounts = accounts.map(a => a.id === editingAccountId ? { ...a, name, target, targetHours, targetMins, rate } : a);
+            editingAccountId = null;
+            document.getElementById('text-add-btn').innerText = i18n[currentLanguage].addBtn;
+        } else {
+            accounts.push({ id: Date.now(), name, target, targetHours, targetMins, rate });
+        }
+
+        localStorage.setItem('turk_accounts', JSON.stringify(accounts));
+        document.getElementById('newAccountNameInput').value = '';
+        document.getElementById('newAccountTargetInput').value = '';
+        document.getElementById('newAccountHoursInput').value = '';
+        document.getElementById('newAccountMinsInput').value = '';
+        document.getElementById('newAccountRateInput').value = '';
+        renderSettings();
+        displayData();
+    }
+
+    function deleteAccount(id) {
+        const confirmModal = document.getElementById('resetConfirmModal');
+        document.getElementById('resetConfirmTitle').innerText = 'Delete Account?';
+        document.getElementById('resetConfirmMessage').innerText = 'Are you sure you want to remove this account?';
+
+        const btn = document.getElementById('resetConfirmBtn');
+        btn.style.background = 'var(--danger)';
+        btn.innerText = 'Confirm Delete';
+        btn.onclick = function() {
+            let accounts = getAccounts().filter(a => a.id !== id);
+            localStorage.setItem('turk_accounts', JSON.stringify(accounts));
+            renderSettings();
+            displayData();
+            showSimpleToast('Account removed!');
+            closeModal('resetConfirmModal');
+        };
+        confirmModal.style.display = 'flex';
+    }
+
+    function promptClearTodayRunning() {
+        const confirmModal = document.getElementById('resetConfirmModal');
+        document.getElementById('resetConfirmTitle').innerText = "Clear Running Entries?";
+        document.getElementById('resetConfirmMessage').innerText = "Today's running entries and active timers will be cleared. Are you sure?";
+
+        const btn = document.getElementById('resetConfirmBtn');
+        btn.style.background = 'var(--danger)';
+        btn.innerText = 'Confirm Reset';
+        btn.onclick = function() {
+            clearTodayRunning();
+            closeModal('resetConfirmModal');
+        };
+        confirmModal.style.display = 'flex';
+    }
+
+    function promptClearAllData() {
+        const confirmModal = document.getElementById('resetConfirmModal');
+        document.getElementById('resetConfirmTitle').innerText = "Master Reset (All Data)?";
+        document.getElementById('resetConfirmMessage').innerText = "Warning: All saved accounts, paragraphs, running logs, and history will be permanently cleared!";
+
+        const btn = document.getElementById('resetConfirmBtn');
+        btn.style.background = 'var(--danger)';
+        btn.innerText = 'Confirm Reset';
+        btn.onclick = function() {
+            clearAllData();
+            closeModal('resetConfirmModal');
+        };
+        confirmModal.style.display = 'flex';
+    }
+
+    function clearTodayRunning() {
+        localStorage.removeItem('runningLogs');
+        localStorage.removeItem('accTimers');
+        displayData();
+        showSimpleToast("Today's running entries cleared!");
+    }
+
+    function clearAllData() {
+        localStorage.clear();
+        closeModal('settingsModal');
+        displayData();
+        renderLeaderboard();
+        showSimpleToast("All application data has been reset!");
+    }
+
+    function changeMonth(dir) {
+        currentCalDate.setMonth(currentCalDate.getMonth() + dir);
+        renderCalendar();
+    }
+
+    function renderCalendar() {
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+        const year = currentCalDate.getFullYear();
+        const month = currentCalDate.getMonth();
+        const t = i18n[currentLanguage];
+        document.getElementById('calendarMonthYear').innerText = `${t.months[month]} ${translateDigits(year)}`;
+
+        t.days.forEach(d => {
+            const div = document.createElement('div');
+            div.className = 'calendar-day-header';
+            div.innerText = d;
+            grid.appendChild(div);
+        });
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const totalDays = new Date(year, month + 1, 0).getDate();
+        const allLogs = [...(JSON.parse(localStorage.getItem('finalLogs')) || []), ...(JSON.parse(localStorage.getItem('runningLogs')) || [])];
+
+        for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement('div'));
+
+        for (let day = 1; day <= totalDays; day++) {
+            const cDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            let daySummary = {};
+
+            allLogs.forEach(l => {
+                if (l.date === cDate) daySummary[l.account] = (daySummary[l.account] || 0) + l.count;
+            });
+
+            const cell = document.createElement('div');
+            cell.className = 'calendar-cell';
+            let htmlData = '';
+            for (let accName in daySummary) {
+                htmlData += `<span class="cell-badge">${escapeHtml(accName.slice(0, 5))}: ${translateDigits(daySummary[accName])}</span>`;
+            }
+
+            cell.innerHTML = `<div class="cell-date">${translateDigits(day)}</div><div>${htmlData}</div>`;
+            grid.appendChild(cell);
+        }
+    }
+
+    /* ---------------------------------------------------- */
+    /* LOCAL AI JOB-FIT ANALYZER                            */
+    /* ---------------------------------------------------- */
+    function openAIToolModal() {
+        document.getElementById('aiToolModal').style.display = 'flex';
+    }
+
+    async function runLocalAIAnalysis() {
+        const cvFile = document.getElementById('aiCvFile').files[0];
+        const cvText = document.getElementById('aiCvText').value;
+        const jdFile = document.getElementById('aiJdFile').files[0];
+        const jdText = document.getElementById('aiJdText').value;
+
+        if (!cvFile && !cvText.trim()) {
+            showSimpleToast("Please upload or paste a Candidate CV!");
+            return;
+        }
+        if (!jdFile && !jdText.trim()) {
+            showSimpleToast("Please upload or paste a Job Description!");
+            return;
+        }
+
+        const formData = new FormData();
+        if (cvFile) formData.append('cv_file', cvFile);
+        if (cvText) formData.append('cv_text', cvText);
+        if (jdFile) formData.append('jd_file', jdFile);
+        if (jdText) formData.append('jd_text', jdText);
+
+        const statusTxt = document.getElementById('aiStatusText');
+        statusTxt.innerText = "⏳ Running Local AI Analysis... Please wait.";
+
+        try {
+            const response = await fetch('http://127.0.0.1:8000/api/analyze', {
+                method: 'POST',
+                body: formData
+            });
+
+            const res = await response.json();
+            if (res.status === 'success') {
+                renderAIResults(res.data);
+                statusTxt.innerText = "✅ Analysis Complete!";
+            } else {
+                showSimpleToast("Error: " + (res.detail || 'Analysis failed'));
+                statusTxt.innerText = "Process using Local Ollama Engine";
+            }
+        } catch (err) {
+            showSimpleToast("Could not connect to Local Python Backend on port 8000.");
+            statusTxt.innerText = "Connection Failed!";
+        }
+    }
+
+    function renderAIResults(data) {
+        document.getElementById('aiResultsDashboard').style.display = 'block';
+
+        document.getElementById('resOverallMatch').innerText = `Overall Match: ${data.overall_match_percentage}%`;
+        document.getElementById('resQualifiedBadge').innerText = `Qualified — ${data.is_qualified ? 'YES' : 'NO'}`;
+        document.getElementById('resRecommendationBadge').innerText = data.final_recommendation;
+
+        document.getElementById('mSkills').innerText = `${data.skills_match_pct}%`;
+        document.getElementById('mExp').innerText = `${data.experience_match_pct}%`;
+        document.getElementById('mEdu').innerText = `${data.education_match_pct}%`;
+        document.getElementById('mCert').innerText = `${data.certification_match_pct}%`;
+
+        const strList = document.getElementById('listStrengths');
+        strList.innerHTML = (data.key_strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('');
+
+        const missList = document.getElementById('listMissing');
+        missList.innerHTML = (data.missing_requirements || []).map(m => `<li>${escapeHtml(m)}</li>`).join('');
+
+        const gapsList = document.getElementById('listGaps');
+        gapsList.innerHTML = (data.major_gaps || []).map(g => `<li>${escapeHtml(g)}</li>`).join('');
+    }
+</script>
+</body>
+</html>
